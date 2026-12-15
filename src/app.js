@@ -5,7 +5,7 @@ import { cross } from './rowing.js'
 import { views, shot, fly } from './camera.js'
 import { controls } from './input.js'
 import { motionDefault } from './sensors.js'
-import { score } from './sound.js'
+import { score, defaultMusic } from './sound.js'
 import { places, times, area, encounter, hourName, readings } from './story.js'
 import { compose, study, saveImage } from './folio.js'
 import { opening, models } from './opening.js'
@@ -70,7 +70,7 @@ const options = {
   compact: false,
   sensitivity: 1,
   volume: 0.78,
-  music: 0.82,
+  music: defaultMusic,
   mute: false,
   captions: true,
   guide: true,
@@ -80,6 +80,8 @@ const options = {
   stats: false,
   ...load('settings', {}),
 }
+// The old default falls between the slider's 5% stops. Keep all manual choices.
+if (options.music === 0.82) options.music = defaultMusic
 const player = { x: -0.118, z: 72.96, y: 1.62, yaw: 0, pitch: 0.014 }
 const world = {
   terrace: false,

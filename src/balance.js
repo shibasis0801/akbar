@@ -1,3 +1,4 @@
+import { CircleGeometry } from 'three'
 import { at, v, sin, cos, TAU, clamp } from './geometry.js'
 
 // Tilt the actual beam around its axle. Pan chains stay vertical at each end.
@@ -11,6 +12,35 @@ export function balance({ scene, b, start, block, clocks, world, wood, brass, r 
   b.gold.cyl(X, 0.837, Z, 0.15, 0.085, 0.074, brass, 18)
   b.gold.egg(X, 1.727, Z, 0.044, 0.067, 0.044, brass)
   for (const s of [-1, 1]) b.wood.box(X + s, 0.34, Z, 0.17, 0.714, 1.27, wood)
+  // Earlier round silver in the till. The square piece on the moving pan
+  // remains separate and clear of the money changer's stock.
+  const obverse = new CircleGeometry(1,28).rotateX(-Math.PI/2)
+  const x0=X-.808, z0=Z+.384
+  b.wood.box(x0,.819,z0,.872,.039,.495,wood)
+  b.indigo.face(v(x0-.418,.84,z0+.231),v(x0+.418,.84,z0+.231),v(x0+.418,.84,z0-.231),v(x0-.418,.84,z0-.231),0xffefd6,[0,0,1,0,1,.57,0,.57])
+  for(const s of [-1,1]){
+    b.wood.box(x0+s*.423,.873,z0,.021,.113,.491,wood)
+    b.wood.box(x0,.873,z0+s*.235,.86,.113,.024,wood)
+    b.gold.box(x0,.93,z0+s*.235,.86,.008,.024,brass)
+    b.wood.box(x0+s*.135,.866,z0,.016,.069,.454,wood)
+  }
+  for(let i=0;i<24;i++){
+    const x=x0+(Math.floor(i/8)-1)*.276+((i%2)-.5)*.107+.008*sin(12*i)
+    const z=z0+(Math.floor((i%8)/2)-1.5)*.101+.009*cos(i*4)
+    const count=1+((i*17)%7)
+    for(let k=0;k<count;k++)
+      b.gold.cyl(x+.0018*sin(k*4),.847+k*.011,z,.042,.042,.0105,k%2?silver:0xe0dacf,18)
+    b.rupee.add(obverse,x,.843+count*.011,z,.041,1,.041,0xfffbef,[0,i*2.41,0],false)
+  }
+  // Lipped bezels, turned brass feet and a beam with a graduated pointer.
+  b.gold.cyl(X,.848,Z,.137,.148,.01,0xffd679,32)
+  for(const s of [-1,1]){
+    for(let i=0;i<16;i++) {
+      const a=s*(.032+.056*i)
+      b.gold.box(X+.213*sin(a),1.63+.213*cos(a),Z+.017,.006,i%4?.019:.036,.012,brass,[0,0,-a])
+      if(i)b.gold.beam(v(X+.214*sin(a),1.63+.214*cos(a),Z),v(X+.214*sin(a-s*.056),1.63+.214*cos(a-s*.056),Z),.007,brass)
+    }
+  }
   const beam = at(scene, X, 1.63, Z),
     B = start(beam)
   B.gold.box(0, 0, 0, 1.23, 0.033, 0.036, brass)
@@ -49,6 +79,10 @@ export function balance({ scene, b, start, block, clocks, world, wood, brass, r 
         0.0045,
         brass,
       )
+    for(let k=0;k<32;k++){
+      const a=k*TAU/32
+      P.gold.egg(.214*cos(a),-.455,.214*sin(a),.009,.005,.009,k%4?0xffda87:0x964329,null,6)
+    }
     if (sign < 0) {
       const rupee = at(pan, 0, -0.449, 0),
         R = start(rupee)

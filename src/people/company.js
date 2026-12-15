@@ -373,7 +373,7 @@ export function company(scene, m, world, time) {
       )
         continue
       const visualDistance = (d * focal) / p.scale
-      const mesh = groups[p.k][!show ? 2 : visualDistance < 5.9 ? 0 : visualDistance < 19 ? 1 : 2],
+      const mesh = groups[p.k][!show ? 2 : visualDistance < 7.3 ? 0 : visualDistance < 22 ? 1 : 2],
         track = mesh.geometry.attributes.track
       const clip = clips[p.loop],
         frame = clip.first + Math.floor((t * clip.rate + p.seed * 51) % clip.count)

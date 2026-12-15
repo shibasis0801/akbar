@@ -1,10 +1,11 @@
 export const maps = {
-  pave: 'pave_sm',
-  paveN: 'pave-n_sm',
-  wall: 'wall_sm',
-  wallN: 'wall-n_sm',
-  slab: 'slab_sm',
-  slabN: 'slab-n_sm',
+  pave: 'pave-fine',
+  paveN: 'pave-n-fine',
+  wall: 'wall-fine',
+  wallN: 'wall-n-fine',
+  slab: 'slab-fine',
+  slabN: 'slab-n-fine',
+  grain: 'toolmarks',
   carve: 'carving',
   carveN: 'relief',
   wood: 'wood',
@@ -29,6 +30,14 @@ export const maps = {
   debate: '/art/debate.webp',
   building: '/art/building.webp',
   horse: '/art/horse.webp',
+  indigo: '/art/indigo.webp',
+  birds: '/art/birds.webp',
+  vine: '/art/vine.webp',
+  madder: '/art/madder.webp',
+  palmette: '/art/palmette.webp',
+  medallion: '/art/medallion.webp',
+  folios: '/art/folios.webp',
+  rupee: '/art/rupee.webp',
 }
 
 export const surfaceURL = (url) => (url.startsWith('/') ? url : '/media/' + url + '.webp')

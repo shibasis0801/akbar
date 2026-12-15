@@ -1,6 +1,7 @@
 // Original phrase. Schedule against the audio clock so a slow frame never changes the pulse.
 const limit = (x) => Math.max(0, Math.min(1, x))
 const notes = [1, 9 / 8, 5 / 4, 4 / 3, 3 / 2, 5 / 3, 15 / 8, 2]
+export const defaultMusic = 0.35
 export function score(world, options) {
   let c,
     out,
@@ -17,6 +18,7 @@ export function score(world, options) {
     pulses = [],
     last = -1,
     conducted = -1,
+    inConversation = false,
     downbeat = 0,
     sungUntil = 0
   const stems = {}
@@ -108,8 +110,16 @@ export function score(world, options) {
       } catch {}
     }
   }
+  // Both the live melody and the three recorded parts share this bus.
+  // A shorter attack lets speech through, then the accompaniment returns gradually.
+  function balanceMusic() {
+    if (!music) return
+    inConversation = Boolean(world.speaking)
+    const level = (options.music ?? defaultMusic) * 0.75
+    music.gain.setTargetAtTime(level * (inConversation ? 0.63 : 1), c.currentTime, inConversation ? 0.09 : 0.32)
+  }
   function setVolume() {
-    if (music) music.gain.setTargetAtTime(options.music ?? 0.82, c.currentTime, 0.112)
+    balanceMusic()
     if (out) out.gain.setTargetAtTime(options.mute ? 0 : options.volume * 0.67, c.currentTime, 0.086)
   }
   function string(freq, g, when = 0, to = melody, life = 3.3) {
@@ -291,6 +301,7 @@ export function score(world, options) {
     const d = Math.hypot(dx, dz),
       sunset = world.hour > 0.695,
       dark = world.hour > 0.9
+    if (inConversation !== Boolean(world.speaking)) balanceMusic()
     world.singing = t < sungUntil
     if (!pulses.length || t - pulses.at(-1) > 1) world.pulses = 0
     const ensemble = !!stems.garden

@@ -27,7 +27,7 @@ export async function resources(renderer, report, first) {
     const t = image ? new T.Texture(image) : await loader.loadAsync(surfaceURL(url))
     if (image) t.needsUpdate = true
     t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
-    if (!k.endsWith('N') && !k.endsWith('D') && k !== 'weave') t.colorSpace = T.SRGBColorSpace
+    if (!k.endsWith('N') && !k.endsWith('D') && k !== 'weave' && k !== 'grain') t.colorSpace = T.SRGBColorSpace
     t.wrapS = t.wrapT = T.RepeatWrapping
     return t
   }
@@ -101,8 +101,9 @@ export async function resources(renderer, report, first) {
     m.customProgramCacheKey = () => 'stone-' + key
     m.onBeforeCompile = (s) => {
       s.uniforms.relief = { value: tex[key + 'D'] }
+      s.uniforms.toolmarks = { value: tex.grain }
       s.fragmentShader =
-        'uniform sampler2D relief;\n' +
+        'uniform sampler2D relief,toolmarks;\n' +
         s.fragmentShader
           .replace(
             '#include <map_fragment>',
@@ -110,13 +111,25 @@ export async function resources(renderer, report, first) {
         #include <map_fragment>
         vec3 strata=texture2D(relief,vMapUv).rgb;
         float sheltered=1.-strata.r;
-        diffuseColor.rgb*=(1.-.53*sheltered)*mix(vec3(.89,.86,.84),vec3(1.08,1.09,1.1),strata.b);`,
+        // The second scale is cut from a joint-free patch of the same stone.
+        // Mip filtering and a distance fade keep it still in motion.
+        float nearStone=1.-smoothstep(1.8,8.,length(vViewPosition));
+        vec3 grit=(texture2D(toolmarks,vMapUv*11.37).rgb-.502)*nearStone;
+        float pores=1.+clamp(grit.b*1.75,-.35,.28);
+        float warmth=.5+.5*sin(dot(room,vec3(.72,.57,-.42))+.75*sin(room.z*.95));
+        vec3 minerals=mix(vec3(.94,.87,.83),vec3(1.06,1.095,1.12),warmth);
+        diffuseColor.rgb*=pores*minerals*(1.-.71*sheltered)*mix(vec3(.83,.80,.76),vec3(1.13,1.14,1.14),strata.b);
+        `,
+          )
+          .replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace(
+            'mapN.xy *= normalScale;', 'mapN.xy = mapN.xy * normalScale + grit.rg * .74;'
+          )
           )
           .replace(
             '#include <roughnessmap_fragment>',
             `
         #include <roughnessmap_fragment>
-        roughnessFactor=clamp(.22+.69*strata.g+.09*sheltered,.4,.95);`,
+        roughnessFactor=clamp(.16+.73*strata.g+.16*sheltered-.27*grit.b,.32,.96);`,
           )
     }
     return m
@@ -138,6 +151,7 @@ export async function resources(renderer, report, first) {
     'debate',
     'building',
     'horse',
+    'indigo','birds','vine','madder','palmette','medallion','folios','rupee',
     'tree',
     'jali',
   ]) {
@@ -146,11 +160,18 @@ export async function resources(renderer, report, first) {
     if (tex[key + 'N']) {
       opts.normalMap = tex[key + 'N']
       opts.normalScale = new T.Vector2().setScalar(
-        { carve: 1.16, pave: 0.87, slab: 0.72, wall: 0.72, wood: 0.74, plaster: 0.58, linen: 0.67 }[
+        { carve: 1.32, pave: 1.08, slab: 0.94, wall: 0.96, wood: 0.74, plaster: 0.58, linen: 0.67 }[
           key
         ],
       )
     }
+    if(['indigo','birds','vine','madder','palmette','print','carpet','medallion'].includes(key)){
+      // The pigment is at the scale of the pattern. The weave stays much finer.
+      opts.normalMap = tex.linenN
+      opts.normalScale = new T.Vector2(.54,.54)
+      opts.roughness = key === 'birds' || key === 'indigo' ? .57 : .79
+    }
+    if(key==='rupee'){opts.metalness=.39;opts.roughness=.41;opts.envMap=tex.sky}
     if (key === 'jali') opts.alphaTest = 0.34
     if (key === 'tree') opts.alphaTest = 0.45
     if (key === 'gold') {
@@ -159,6 +180,14 @@ export async function resources(renderer, report, first) {
       opts.envMap = tex.sky
     }
     const material = new T.MeshStandardMaterial(opts)
+    if(opts.normalMap===tex.linenN && key!=='linen'){
+      const scale = key==='medallion' || key==='carpet' ? 'vec2(10.,19.)' : key==='vine'?'vec2(4.,.5)':'vec2(4.,5.)'
+      material.customProgramCacheKey=()=>'loom-'+scale
+      material.onBeforeCompile=(shader)=>{
+        shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>',
+        T.ShaderChunk.normal_fragment_maps.replace('normalMap, vNormalMapUv','normalMap, vNormalMapUv * '+scale))
+      }
+    }
     mat[key] = bounced(tex[key + 'D'] ? stone(material, key) : material)
     mat[key].shadowSide = T.DoubleSide
   }
@@ -253,8 +282,10 @@ export async function resources(renderer, report, first) {
   // Restore original maps before the optional high-resolution pass. Materials,
   // reflections, and the character shaders all retain the same texture objects.
   const refinements = first?.refinements || []
-  const arrival = new Set(['weave', 'wood', 'linen', 'tree', 'faces', 'sky'])
-  refinements.sort((a, b) => Number(arrival.has(b)) - Number(arrival.has(a)))
+  // Resolve tactile materials before distant trees, sky and manuscript plates.
+  const arrival = ['grain','wood','weave','linen','slab','pave','print','carve','carveN','wall','facePaint','faceN','slabN','paveN','wallN','faces','madder','indigo','tree','sky','vine','palmette','birds']
+  const rank = (k) => (arrival.indexOf(k) + 1) || 100
+  refinements.sort((a, b) => rank(a) - rank(b))
   async function refine() {
     await pool(refinements, async (key) => {
       try {
@@ -320,13 +351,13 @@ export async function resources(renderer, report, first) {
           ['wall', 'wall'],
         ]
       : [
+          ['paveD', 'pave-depth'],
+          ['slabD', 'slab-depth'],
+          ['wallD', 'wall-depth'],
           ['linen', 'muslin'],
           ['linenN', 'muslin-n'],
           ['wood', 'timber'],
           ['woodN', 'timber-n'],
-          ['paveD', 'pave-depth'],
-          ['slabD', 'slab-depth'],
-          ['wallD', 'wall-depth'],
           ['slab', limit >= 8192 ? 'slab-8' : 'slab'],
           ['slabN', limit >= 8192 ? 'slab-8-n' : 'slab-n'],
           ...(limit >= 8192

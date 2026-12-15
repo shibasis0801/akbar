@@ -178,8 +178,13 @@ export async function engine(canvas, world, options, report, first) {
   report(0.98)
   // Do not hold the title or the boat for market props. The base pass is shared
   // with the title. Only entering play opts in to the much larger 8K stream.
-  let base, full
-  const refine = () => (base ??= Promise.all([mats.refine(), mats.details(layout.items)]))
+  let base, full, props
+  const refine = () => {
+    // The prop loader handles missing models. A slow basket or pot should
+    // never block sharpening the city, costumes and pages.
+    props ??= mats.details(layout.items)
+    return (base ??= mats.refine())
+  }
   const stream = () =>
     (full ??= refine().then(() =>
       mats.high((label) => {

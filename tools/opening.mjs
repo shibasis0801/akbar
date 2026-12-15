@@ -56,14 +56,22 @@ export async function opening() {
       .toBuffer(),
   )
   const width = {
-    sky: 1536,
-    faces: 1024,
+    sky: 1792,
+    faces: 1536,
     tree: 768,
-    wood: 512,
-    weave: 512,
-    linen: 512,
-    carve: 512,
-    carveN: 512,
+    wood: 640,
+    weave: 640,
+    linen: 768,
+    print: 640,
+    carpet: 512,
+    carve: 640,
+    carveN: 480,
+    pave: 704, paveN: 512,
+    slab: 768, slabN: 576,
+    wall: 640, wallN: 512,
+    facePaint: 512, faceN: 512,
+    grain: 384,
+    indigo: 192, birds: 192, vine: 176, madder: 224, palmette: 240, medallion: 144, folios: 144,
   }
   const chunks = []
   for (const [key, url] of Object.entries(maps)) {

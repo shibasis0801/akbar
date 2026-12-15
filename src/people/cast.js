@@ -81,12 +81,13 @@ const lighting = direct.replace(
 // The first texture coordinate says what a vertex belongs to, in steps of 64:
 // woven cloth, skin, an eye or hair. What is left over places it there.
 export function portrait(s, m) {
+  s.uniforms.brocade = {value:m.tex.indigo}
   s.uniforms.portraits = { value: m.tex.faces }
   s.uniforms.weave = { value: m.tex.linenN }
   s.uniforms.facePaint = { value: m.tex.facePaint }
   s.uniforms.faceNormals = { value: m.tex.faceN }
   s.fragmentShader =
-    `varying float finery;varying float dye;uniform sampler2D portraits,weave,facePaint,faceNormals;
+    `varying float finery;varying float dye;uniform sampler2D portraits,weave,facePaint,faceNormals,brocade;
   float fleshy=0.,tressy=0.,strandLean=0.;vec3 strandAlong=vec3(0.,1.,0.);
   // The directions in which the two texture coordinates grow across a surface.
   mat3 surfaceFrame(vec3 at,vec3 n,vec2 uv){
@@ -136,6 +137,14 @@ export function portrait(s, m) {
     }
     // Sprigs in repeat on the fitted court coats, fading to the ground at distance.
     if(finery>.5 && part<.5){
+      // A real velvet repeat on the formal jama. Keep the original dye bath
+      // visible between motifs. The needlework is lit by the underlying weave.
+      vec3 figured=texture2D(brocade,st*vec2(2.76,2.21)+vec2(fract(dye),0.)).rgb;
+      float embroidery=smoothstep(.036,.22,figured.r-.43*figured.b);
+      float stitch=1.-smoothstep(.002,.014,length(fwidth(st)));
+      float goldwork=embroidery*stitch*(finery>1.5?.86:.52);
+      cloth*=1.-goldwork*.68;
+      cloth+=goldwork*vec3(.93,.54,.166)*min(vec3(9.),1./max(vColor.rgb,vec3(.033)));
       vec2 repeatUV=st*vec2(13.,10.);
       repeatUV.x+=.5*mod(floor(repeatUV.y),2.);
       vec2 fl=fract(repeatUV)-.5;
@@ -144,7 +153,7 @@ export function portrait(s, m) {
       float rim=1.-smoothstep(.009,.028,abs(d-.35+.044*cos(6.*angle)));
       float coverage=1.-smoothstep(.08,.41,length(fwidth(repeatUV)));
       vec3 threadHue=finery>1.5?vec3(.82,.36,.093):vec3(1.,.71,.26);
-      cloth+=coverage*(.73*sprig+.46*rim)*threadHue*min(vec3(6.),1./max(vColor.rgb,vec3(.05)))*.32;
+      cloth+=coverage*(.53*sprig+.31*rim)*threadHue*min(vec3(6.),1./max(vColor.rgb,vec3(.05)))*.32;
     }
     vec2 p=st*vec2(8192.,4096.);
     float pores=fract(52.982*fract(dot(floor(p),vec2(.06711,.00584))));

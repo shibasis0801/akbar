@@ -104,7 +104,7 @@ export function ornament({
           t * 2.6,
         ]
       })
-      b.linen.add(g, x, y, z, 1, 1, 1, tone, [0, yaw, 0], false)
+      b[tone===0xa73024?'indigo':tone===0xc6722c?'birds':'linen'].add(g, x, y, z, 1, 1, 1, tone===0xa73024||tone===0xc6722c?0xfff3de:tone, [0, yaw, 0], false)
       b.gold.box(
         x + s * 0.41 * w * cos(yaw),
         y + h * 0.32,
@@ -128,7 +128,7 @@ export function ornament({
       u * 2,
       t,
     ])
-    b.print.add(g, x, y + h * 0.89, z, 1, 1, 1, light, [0, yaw, 0], false)
+    b.vine.add(g, x, y + h * 0.89, z, 1, 1, 1, light, [0, yaw, 0], false)
   }
   function lantern(x, y, z, ceiling) {
     b.gold.cyl(x, y + (ceiling - y) * 0.5, z, 0.011, 0.011, ceiling - y, 0xb87e36, 5)
