@@ -1,6 +1,7 @@
 import { valance, wares } from './trades.js'
 import { workshop } from './workshop.js'
 import { waterfront } from './lake.js'
+import { flowers } from './flowers.js'
 import { evening } from './evening.js'
 import { balance } from './balance.js'
 import * as T from 'three'
@@ -398,6 +399,7 @@ export function market({
   f.fillRect(0, 0, 96, 96)
   const spriteMap = new T.CanvasTexture(flame)
   evening({ scene, start, clocks, world, spriteMap })
+  flowers({ scene, start, clocks, world, block, mat, spriteMap })
   const lights = []
   for (let i = 0; i < 12; i++) {
     let a = (i * TAU) / 12 + PI / 12,

@@ -178,6 +178,38 @@ try {
   await tap('high')
   await shot('dialog')
   await tap('map')
+  await tap('travel-11')
+  await frame.waitForFunction(() => document.querySelector('#zone').textContent.includes('Jodha Bai'))
+  await shot('palace')
+  await frame.evaluate(() =>
+    Object.assign(sikri.world.player, {
+      x: -58.48,
+      z: 28,
+      yaw: Math.PI / 2,
+      pitch: -0.12,
+    }),
+  )
+  await frame.waitForFunction(() => document.querySelector('#hint').textContent.includes('flower'))
+  await tap('act')
+  await frame.waitForFunction(() => sikri.world.visits.includes('flower'))
+  await frame.evaluate(() =>
+    Object.assign(sikri.world.player, {
+      x: -6.79,
+      z: 21.98,
+      yaw: Math.PI / 2,
+      pitch: -0.12,
+    }),
+  )
+  await frame.waitForFunction(() => document.querySelector('#hint').textContent.includes('Holi'))
+  await tap('act')
+  await frame.waitForFunction(() => sikri.world.visits.includes('holi'))
+  await shot('holi')
+  assert.ok(
+    await frame.evaluate(
+      () => document.querySelector('#dialog').getBoundingClientRect().bottom < innerHeight * 0.36,
+    ),
+  )
+  await tap('map')
   await tap('travel-10')
   await tap('act')
   await tap('throw')

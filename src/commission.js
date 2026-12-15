@@ -1,4 +1,4 @@
-import { sin, cos, clamp, PI } from './math.js'
+import { insideCity, sin, cos, clamp, PI } from './math.js'
 
 // A lead, never a lock. Earlier work counts even if the player comes in
 // from another entrance, crosses on foot, or finishes the painting early.
@@ -51,24 +51,25 @@ export function commission(w, art) {
 // across the four narrow pool bridges. Only the next visible bend is shown.
 export function navigatorFor(w) {
   const step = 0.32,
-    nx = 336,
+    west = 63.6,
+    nx = 366,
     nz = 299,
     mask = new Uint8Array(nx * nz)
-  const X = (i) => (i % nx) * step - 54,
+  const X = (i) => (i % nx) * step - west,
     Z = (i) => Math.floor(i / nx) * step - 43
-  const at = (x, z) => Math.round((x + 54) / step) + nx * Math.round((z + 43) / step)
+  const at = (x, z) => Math.round((x + west) / step) + nx * Math.round((z + 43) / step)
   for (let i = 0; i < mask.length; i++) {
     const x = X(i),
       z = Z(i),
       a = Math.max(Math.abs(x), Math.abs(z))
-    if (x < -52.9 || x > 51.3 || z < -42.26 || z > 50.81) continue
+    if (!insideCity(x, z)) continue
     mask[i] = +(a >= 14.935 || a <= 4.11 || Math.min(Math.abs(x), Math.abs(z)) <= 0.46)
   }
   // Reserve room for the player's radius plus the half-cell lost to rounding.
   const clearance = 0.22 + step * 0.5 + 0.036
   for (const [x, z, u, v] of w.stone) {
-    const l = Math.max(0, Math.ceil((x + 54 - clearance) / step)),
-      r = Math.min(nx - 1, Math.floor((u + 54 + clearance) / step))
+    const l = Math.max(0, Math.ceil((x + west - clearance) / step)),
+      r = Math.min(nx - 1, Math.floor((u + west + clearance) / step))
     for (
       let j = Math.max(0, Math.ceil((z + 43 - clearance) / step));
       j <= Math.min(nz - 1, Math.floor((v + 43 + clearance) / step));

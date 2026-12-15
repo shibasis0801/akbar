@@ -218,6 +218,28 @@ export function score(world, options) {
   }
   function foley(what) {
     if (!out) return
+    if (what === 'bell') {
+      // One small brass bell, quiet and slightly inharmonic.
+      for (const [hz, peak, decay] of [
+        [824, 0.04, 1.56],
+        [1631, 0.016, 1.1],
+        [2264, 0.009, 0.58],
+        [3402, 0.004, 0.26],
+      ]) {
+        const at = c.currentTime + 0.31,
+          o = c.createOscillator(),
+          g = gain(out, 0)
+        o.frequency.value = hz
+        g.gain.setValueAtTime(0, at)
+        g.gain.linearRampToValueAtTime(peak, at + 0.005)
+        g.gain.exponentialRampToValueAtTime(0.00001, at + decay)
+        o.connect(g)
+        o.start(at)
+        o.stop(at + decay)
+        o.onended = () => g.disconnect()
+      }
+      return
+    }
     if (what === 'whistle') {
       for (const t of [c.currentTime, c.currentTime + 0.27]) {
         const o = c.createOscillator(),

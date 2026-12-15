@@ -8,6 +8,7 @@ await mkdir(folder, { recursive: true })
 sharp.concurrency(2)
 sharp.cache(false)
 const met = {
+  448183: 'DP231327.jpg',
   445692: 'wb-09.50.1107.JPG',
   452365: 'DP229994.jpg',
   450393: 'DP343598.jpg',
@@ -96,6 +97,8 @@ try {
     coinFile,
   ])
 }
+// Whole Harivamsa leaf, including its borders. The frame reveals the painted field.
+await save((await source(448183)).resize({ height: 2048, withoutEnlargement: true }), 'govardhan')
 await save(sharp(coinFile).extract({ left: 27, top: 28, width: 243, height: 243 }), 'rupee')
 await save(
   sharp({ create: { width: 2048, height: 2048, channels: 3, background: '#efce97' } }).composite(

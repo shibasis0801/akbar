@@ -162,6 +162,7 @@ export async function resources(renderer, report, first) {
     'palmette',
     'medallion',
     'folios',
+    'govardhan',
     'rupee',
     'tree',
     'jali',

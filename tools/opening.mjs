@@ -82,6 +82,7 @@ export async function opening() {
     palmette: 240,
     medallion: 144,
     folios: 144,
+    govardhan: 144,
   }
   const chunks = []
   for (const [key, url] of Object.entries(maps)) {

@@ -1425,6 +1425,17 @@ html:not(.turned) :is([data-action='flip'], .flip) {
   max-width: 600px;
   line-height: 1.18;
 }
+/* Leave the mixing bowl and the folded fabric uncovered on small screens. */
+.handheld #dialog.mixing {
+  top: max(3vh, var(--safe-top, 0px));
+  bottom: auto;
+  left: 44%;
+  width: 51vw;
+  padding: 0.45em 1.35em 0.62em;
+}
+.handheld #hud:has(#dialog.mixing:not([hidden])) :is(#zone, #objective, #compass, #guide) {
+  visibility: hidden;
+}
 .handheld #dialog span {
   font-size: clamp(15px, 4.4vh, 21px);
 }

@@ -68,7 +68,7 @@ export function fly(w, keys, dt) {
   const p = w.player,
     speed = dt * (keys.run ? 11 : 3.65)
   const a = keys.z * cos(p.pitch)
-  p.x = clamp(p.x + speed * (keys.x * cos(p.yaw) - a * sin(p.yaw)), -55, 53)
+  p.x = clamp(p.x + speed * (keys.x * cos(p.yaw) - a * sin(p.yaw)), -64, 53)
   p.z = clamp(p.z + speed * (-keys.x * sin(p.yaw) - a * cos(p.yaw)), -45, 76)
   p.y = clamp(p.y + speed * (keys.z * sin(p.pitch) + keys.up), -0.26, 36)
 }

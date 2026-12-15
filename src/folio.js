@@ -7,7 +7,7 @@ const W = 1320,
     [103, 591, 361, 660],
     [520, 680, 734, 538],
   ]
-const panels = ['#184959', '#832b25', '#273964', '#4a5b39', '#172359', '#bc6711']
+const panels = ['#184959', '#832b25', '#273964', '#4a5b39', '#172359', '#bc6711', '#bf4416']
 const images = {}
 export async function paintings() {
   for (const src of ['figures', 'print']) {

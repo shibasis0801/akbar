@@ -68,7 +68,7 @@ export function company(scene, m, world, time) {
     [16, 9, 2],
     [-13, 46, 3],
     [11, 34, 3],
-    [-12, 23, 4],
+    [-13.71, 24.58, 3],
     [5, -22, 3],
     [3, -33, 4],
     [-9, -19, 4],
@@ -115,6 +115,23 @@ export function company(scene, m, world, time) {
   walk(-39, 2, 20, 0, 2)
   const drummer = add(3, -4.25, 55, 0, 'explain', 'drummer', 0.987)
   const patrons = addTrade({ world, add, walk, gathering })
+  // Either end of the mixing bowl, turned slightly towards each other.
+  add(2, -9.48, 21.315, -2.27, 'explain', 'gauri')
+  add(4, -9.48, 22.645, -0.89, 'gesture', 'hasan')
+  // The residential court. Keep the centre and the western platform quiet.
+  for (const [x, z, a, k] of [
+    [-53.3, 24.1, -2.1, 9],
+    [-52.1, 24.6, 1.3, 2],
+    [-46.6, 33, 0.78, 9],
+    [-47.6, 32.28, -2.29, 10],
+    [-53.91, 32.93, -1.58, 2],
+    [-52.7, 32.83, 1.52, 9],
+    [-56.3, 30.46, 0.91, 2],
+    [-39.22, 24.7, -1.7, 5],
+  ])
+    add(k, x, z, a, k === 9 ? 'gesture' : 'stand')
+  walk(-55, 22.34, 10, 0, 2)
+  walk(-45, 34.46, -10, 0, 2)
   const carriers = trade(scene, m, actors)
   world.population = actors.length
   world.walkers = walks.length
@@ -127,6 +144,8 @@ export function company(scene, m, world, time) {
     'Money changer': 'cashier',
     'Pearl stringer': 'pearls',
     'Spice seller': 'saffron',
+    Gauri: 'gauri',
+    Hasan: 'hasan',
     'Sanskrit reader': 'reader',
     'Persian scribe': 'scribe',
     Jesuit: 'jesuit',
@@ -352,6 +371,12 @@ export function company(scene, m, world, time) {
       // Cull the crowd behind the two solid gate piers when looking up the lane.
       // Keep figures near either edge so that arms and loads can enter the opening.
       const eye = camera.position
+      // At street level the offset passage screens the two crowds from one another.
+      if (eye.y < 4) {
+        const inside = p.x < -38 && p.z > 17 && p.z < 39
+        if (eye.x < -42.2 && eye.z > 17 && eye.z < 39 && !inside) continue
+        if (eye.x > -37.1 && inside) continue
+      }
       if (eye.z > 31 && eye.y < 2.9 && p.z < 25 && p.y < 4.8) {
         const part = (eye.z - 27.6) / (eye.z - p.z)
         const x = Math.abs(eye.x + (p.x - eye.x) * part)

@@ -1,6 +1,6 @@
 import { galleryBay } from './stonework.js'
 import * as T from 'three'
-import { at, grid, v, col, PI, TAU, sin, cos, dice, clamp } from './geometry.js'
+import { skylineX, at, grid, v, col, PI, TAU, sin, cos, dice, clamp } from './geometry.js'
 
 // One full repeat of cut eight-point stars and the octagons between them.
 // The alpha test perforates both the panel and its shadow.
@@ -338,8 +338,8 @@ export function ornament({
   for (let j = 0; j < 61; j++) {
     const a = j * 2.399963,
       dist = 57 + r() * 24,
-      x = sin(a) * dist,
-      z = cos(a) * dist
+      z = cos(a) * dist,
+      x = skylineX(sin(a) * dist, z)
     if (z > 43) continue
     const h = 5 + r() * 7
     b.wall.box(x, h * 0.5 - 0.31, z, 7.3, h + 0.6, 6.35, col(0xffc4a4, 0.85 + r() * 0.24))

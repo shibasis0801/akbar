@@ -95,6 +95,10 @@ export function credits() {
 <p>${link('https://www.vam.ac.uk/articles/the-arts-of-the-mughal-empire/', 'V&A · The imperial arts')} · ${link('https://searcharchives.bl.uk/catalog/032-003271913', 'British Library · Razmnama')} · ${link('https://www.cambridge.org/core/books/time-in-early-modern-islam/safavid-mughal-and-ottoman-empires/9D55F0A0262017473EC8A9A7ED86C508', 'Cambridge · Imperial piety')}</p>
 <p>${link('https://franpritchett.com/00litlinks/abulfazl/ain_1_1_18.html', 'Abu’l Fazl')} describes twelve candles and a singer at sunset. Yusuf, the music and the staging beside Anup Talao were created for this chapter.</p>
 <p>The cross of paving stones in the ${link('https://next.archnet.org/sites/6438', 'Pachisi Court')} inspired a short two-player race. The rules, location within the compressed city, pieces and scoring are inventions for this game. ${link('https://persian.packhum.org/text/000702051/6', 'Abu’l Fazl’s account of pigeons')} informed the flying display. The roost and flight paths are imagined.</p>
+<h3>The palace and Holi</h3>
+<p>Jodha Bai’s Palace is a popular name for the ${link('https://next.archnet.org/sites/2649', 'Shabistan-i Iqbal')}. We cannot securely identify a particular resident. We compressed the court, keeping its screened eastern approach, square tank and blue-tiled pavilions. The raised western hall may have served as a place of worship.</p>
+<p>We imagined a household shrine there. The deity, the lamps and the flower offering are our interpretation. The painted image adapts ${met(448183, 'Krishna Holds Up Mount Govardhan to Shelter the Villagers of Braj')}, a page from a <i>Harivamsa</i> of about 1590–95, a little later than our story. The Metropolitan Museum of Art, Open Access, CC0.</p>
+<p>${link('https://www.cambridge.org/core/books/time-in-early-modern-islam/safavid-mughal-and-ottoman-empires/9D55F0A0262017473EC8A9A7ED86C508', 'Stephen Blake')} describes Akbar celebrating Holi with his Rajput wives at Sikri in the 1580s. Gauri and Hasan make their colour with ${link('https://www.indiascienceandtechnology.gov.in/sites/all/themes/vigyan/pdf_file/newsletter_dreams_2047/2020/dream-march-2020-eng.pdf#page=9', 'tesu blossoms')}. The two artisans and the cloth they send to Vrindavan are fictional. A ${link('https://journals.sagepub.com/doi/pdf/10.1177/2348448919834794#page=5', '1565 imperial order')} granted tax-free land to Gopal Das, a priest of the Madan Mohan temple there.</p>
 <h3>Stonecutters, merchants and painters</h3>
 <p>Carved shafts, arch mouldings and bracket forms draw on ${link('https://www.archnet.org/sites/2656', 'Archnet · Panch Mahal')} and ${link('https://ccrtindia.gov.in/wp-content/uploads/2020/09/Pub_FatehpurSikri2.pdf', 'CCRT · Fatehpur Sikri drawings')}. The individual panels, colours, bridge inlays and stall arrangements are imagined. The stalls bring different trades together on a short walk.</p>
 <p>The Metropolitan Museum of Art, Open Access (CC0). Patterns adapted from Gujarati printed cottons ${met(448524, '30.112.30')} and ${met(448525, '30.112.31')}, Iranian velvets with ${met(445692, 'flowers')}, ${met(452365, 'birds')} and ${met(452624, 'a scrolling vine')}, and a ${met(450393, 'medallion carpet')}. Textile fragments were cropped, recoloured and repeated. They suggest what traded goods might have looked like.</p>
@@ -112,7 +116,7 @@ export function credits() {
   )
 }
 export function mapPage(player) {
-  const px = (x) => 289 + 4.93 * x,
+  const px = (x) => (x < -37 ? 106.59 + 3.17 * (x + 37) : 289 + 4.93 * x),
     py = (z) => 218 + Math.min(64, z) * (z > 0 ? 5.11 : 4.76)
   const stops = [
     [284, 479],
@@ -126,6 +130,7 @@ export function mapPage(player) {
     [477, 215],
     [118, 61],
     [289, 117],
+    [54, 361],
   ]
   const ink = places
     .map(([name], i) => {

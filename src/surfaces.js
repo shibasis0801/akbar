@@ -38,6 +38,7 @@ export const maps = {
   palmette: '/art/palmette.webp',
   medallion: '/art/medallion.webp',
   folios: '/art/folios.webp',
+  govardhan: '/art/govardhan.webp',
   rupee: '/art/rupee.webp',
 }
 

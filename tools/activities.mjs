@@ -92,6 +92,8 @@ try {
       )
       targets.set('evening', [0, -1.22])
       targets.set('arcade', [-9.6, 37.43])
+      targets.set('palace', [-58.36, 28])
+      targets.set('holi', [-6.79, 21.98])
       const failed = []
       let count = 0
       for (const [id, [u, v]] of targets)
@@ -154,6 +156,33 @@ try {
     assert.deepEqual(speaker, [side < 0 ? 'Pearl stringer' : 'Spice seller', side * 5.08])
     await shot(id)
   }
+  await go(11)
+  assert.match(await page.locator('#zone').textContent(), /Jodha Bai/)
+  await go(11, -58.48, 28, Math.PI / 2)
+  assert.equal(await page.locator('#dialog').isVisible(), false)
+  await press('e')
+  await until(() => sikri.world.visits.includes('flower'))
+  await page.waitForTimeout(940)
+  assert.equal(await page.locator('#dialog').isVisible(), false)
+  await shot('blue-offering')
+  await go(11, -6.79, 21.98, Math.PI / 2)
+  assert.equal(await page.locator('#dialog').isVisible(), false)
+  await press('e')
+  await until(() => sikri.world.visits.includes('holi'))
+  await page.waitForTimeout(1620)
+  await shot('blue-tesu')
+  await press('e')
+  await until(() => sikri.world.speaking.includes('Hasan'))
+  await press('e')
+  await until(() => document.querySelector('#hint').textContent.includes('red cloth'))
+  await press('e')
+  await until(() => sikri.world.visits.includes('templeCloth'))
+  await shot('blue-temple')
+  assert.match(await page.locator('#dialog').innerText(), /Madan Mohan/)
+  await press('e')
+  await until(() => document.querySelector('#dialog').textContent.includes('Vrindavan'))
+  await press('e')
+  await until(() => document.querySelector('#dialog').textContent.includes('birds'))
   await go(3)
   await until(() => sikri.world.visits.includes('paint'))
   await go(3, 13.35, 24.33, Math.PI)
@@ -220,6 +249,7 @@ try {
         sikri.world.player.z > 60 &&
         sikri.world.board.turns === 1 &&
         sikri.world.exhibited &&
+        ['flower', 'holi', 'templeCloth'].every((id) => sikri.world.visits.includes(id)) &&
         sikri.art.name === 'Mira',
     ),
   )
@@ -229,6 +259,7 @@ try {
   await press('b')
   await click('edit')
   assert.equal(await page.locator('[data-key=palette]').inputValue(), '5')
+  assert.equal(await page.locator('[data-key=palette] option[value="6"]').textContent(), 'Tesu blossom')
   assert.equal(await page.locator('[data-key=pearls]').inputValue(), '1')
   await click('back')
   await until(() => !sikri.world.exhibited && !sikri.world.signed)

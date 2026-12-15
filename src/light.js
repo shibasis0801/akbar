@@ -113,21 +113,30 @@ export function heavens(scene, tex, renderer, clock, world) {
     frustum.setFromProjectionMatrix(
       vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
-    for (let i = 0; i < waters.length; i++) waters[i].visible = frustum.intersectsBox(bounds[i])
+    const { x, y, z } = camera.position
+    const enclosed = x < -38 && z > 17 && z < 39 && y < 7.2
+    for (let i = 0; i < waters.length; i++) {
+      const visible = waters[i].userData.court ? enclosed || y >= 7.2 : !enclosed
+      waters[i].visible = visible && frustum.intersectsBox(bounds[i])
+    }
   }
-  for (const [z, w, h] of [
+  for (const [z, w, h, x = 0, y = -0.49] of [
     [0, 29.26, 29.26],
     [137, 390, 172],
+    [28, 2.643, 2.643, -50, 0.167],
   ]) {
+    const court = w < 3
     const water = new Reflector(new T.PlaneGeometry(w, h), {
-      textureWidth: 1280,
-      textureHeight: 768,
+      textureWidth: court ? 512 : 1280,
+      textureHeight: court ? 512 : 768,
       shader: waterShader,
       multisample: 0,
     })
     Object.assign(water.material.uniforms, glass, { slope: { value: tex.weave } })
     water.rotation.x = -Math.PI / 2
-    water.position.set(0, -0.49, z)
+    water.position.set(x, y, z)
+    water.userData.court = court
+    const visibility = []
     const render = water.onBeforeRender
     let last = -100,
       previous = new T.Matrix4()
@@ -138,6 +147,7 @@ export function heavens(scene, tex, renderer, clock, world) {
         // The pool only occupies a thin strip beyond the market gate at street level.
         // Keep its ripple shader live and reuse the projected reflection between updates.
         if (z === 0 && c.position.z > 31 && c.position.y < 2.9 && dt < 0.115) return
+        if (court && dt < 0.05) return
         if (dt < 0.06 && c.matrixWorld.equals(previous)) return
         if (dt < 0.027 && (z === 0 ? Math.abs(c.position.z) > 25 : Math.abs(c.position.z - 51) > 12))
           return
@@ -145,14 +155,18 @@ export function heavens(scene, tex, renderer, clock, world) {
       water.forceUpdate = false
       previous.copy(c.matrixWorld)
       last = clock.value
-      const other = waters.find((o) => o !== water)
-      const wasVisible = other.visible
-      other.visible = false
+      for (let i = 0; i < waters.length; ++i) {
+        visibility[i] = waters[i].visible
+        if (waters[i] !== water) waters[i].visible = false
+      }
       water.camera.userData.mirror = true
-      render.call(this, r, s, c)
-      other.visible = wasVisible
+      try {
+        render.call(this, r, s, c)
+      } finally {
+        for (let i = 0; i < waters.length; ++i) waters[i].visible = visibility[i]
+      }
     }
-    bounds.push(new T.Box3(v(-w / 2, -0.54, z - h / 2), v(w / 2, -0.44, z + h / 2)))
+    bounds.push(new T.Box3(v(x - w / 2, y - 0.05, z - h / 2), v(x + w / 2, y + 0.05, z + h / 2)))
     scene.add(water)
     waters.push(water)
   }

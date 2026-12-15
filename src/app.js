@@ -310,6 +310,17 @@ async function begin(entry = 'begin') {
         pitch: saved.pitch,
         y: saved.terrace ? 18.03 : 1.64,
       })
+      // Older saves may be standing in a new wall, the tank or the workbench.
+      if (!saved.terrace && !world.can(player.x, player.z)) {
+        if (player.x < -37 && player.z >= 16.4 && player.z <= 39.6) {
+          const [, x, z, yaw, pitch] = places[11]
+          Object.assign(player, { x, z, yaw, pitch })
+        } else if (player.x > -32 && player.x < -19 && player.z > 24.4 && player.z < 28.7) {
+          Object.assign(player, { x: -25.55, z: 27 })
+        } else if (player.x > -10.5 && player.x < -7.8 && player.z > 20.3 && player.z < 23.6) {
+          Object.assign(player, { x: -6.62, z: 21.98, yaw: Math.PI / 2, pitch: -0.12 })
+        }
+      }
       Object.assign(world, {
         terrace: !!saved.terrace,
         hour: saved.h,
@@ -573,6 +584,7 @@ function say(id) {
   lines = list.slice()
   speechEnd = 0
   voice = id
+  dialog.classList.toggle('mixing', id === 'holi' || id === 'templeCloth')
   if (id === 'music') cooldown = now
   if (id === 'sunset') cooldown = now
   subtitle()
@@ -670,6 +682,18 @@ function interact() {
         Object.assign(player, { yaw: Math.atan2(player.x - 18.38, player.z - 27.43), pitch: 0.04 })
       })
       .catch(() => toast('The page could not be displayed. Reopen your book to try again.'))
+  } else if (id === 'flower') {
+    world.flowerAt = now
+    world.visits.push(id)
+    audio.foley('bell')
+    persist()
+  } else if (id === 'holi' || id === 'templeCloth') {
+    if (id === 'holi') {
+      world.holiAt = now
+      audio.foley('oar')
+    }
+    say(id)
+    persist()
   } else if (id === 'pearls' || id === 'saffron') {
     const first = !world.visits.includes(id)
     say(id)
@@ -832,7 +856,11 @@ function prompt() {
     id = 'beat'
     label =
       'Tap a steady pulse ' + [0, 1, 2, 3].map((i) => (i < (world.pulses || 0) ? '◆' : '◇')).join('')
-  } else if (!dialog.hidden && player.z < 51 && (lines.length || id === voice)) {
+  } else if (
+    !dialog.hidden &&
+    player.z < 51 &&
+    (lines.length || id === voice || (voice === 'holi' && id === 'templeCloth'))
+  ) {
     id = 'continue'
     label = lines.length ? 'Continue' : 'Finish'
   }
@@ -949,6 +977,7 @@ function book() {
           [3, 'Leaf green'],
           ...(world.visits.includes('dye') ? [[4, 'Reva’s indigo']] : []),
           ...(world.visits.includes('saffron') ? [[5, 'Saffron']] : []),
+          ...(world.visits.includes('holi') ? [[6, 'Tesu blossom']] : []),
         ],
         art.palette,
       ) +

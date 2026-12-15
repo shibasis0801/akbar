@@ -1,6 +1,21 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { Batch, PI, TAU, dice, col, v, clamp, sin, cos, at, grid } from './geometry.js'
+import { palace } from './palace.js'
+import {
+  insideCity,
+  skylineX,
+  Batch,
+  PI,
+  TAU,
+  dice,
+  col,
+  v,
+  clamp,
+  sin,
+  cos,
+  at,
+  grid,
+} from './geometry.js'
 import { pigeons } from './pigeons.js'
 import { gamesCourt } from './court.js'
 import { ornament } from './ornament.js'
@@ -146,7 +161,7 @@ export function buildCity(scene, m, world) {
   }
   function pillar(x, z, y = 0, h = 4.4, s = 1, ornate = true) {
     const c = col(tile, 0.85 + r() * 0.19)
-    if (y < 1.5 && h > 3.4 && Math.abs(x) < 49 && z > -42)
+    if (y < 1.5 && h > 3.4 && (Math.abs(x) < 49 || (x < -49 && z > 16 && z < 40)) && z > -42)
       shaft(b, x, y, z, h, s, Math.abs(Math.round(x * 3 + z * 7)) % 4)
     if (y < 1.6) block(x, z, 0.47 * s, 0.47 * s)
     if (ornate) pad(x, y, z, 0.56 * s, 0.56 * s, 0.44 * s, c, 0)
@@ -407,6 +422,7 @@ export function buildCity(scene, m, world) {
   }
   // Courtyard, water steps, bridge piers, central island and pierced parapets.
   b.pave.box(0, -0.46, 32.815, 116, 0.92, 36.37, light)
+  b.pave.box(-61, -0.46, 28, 6, 0.92, 23, light)
   b.pave.box(0, -0.5, -32.315, 116, 1, 35.37, light)
   for (const s of [-1, 1]) {
     b.pave.box(s * 36.315, -0.5, 0, 43.37, 1, 29.26, light)
@@ -558,10 +574,10 @@ export function buildCity(scene, m, world) {
     hall(-28, z, 17, 5, 4, 1, 4.76)
     tree(-16, z, 8.1)
   }
-  for (const s of [-1, 1]) wall(-29 + s * 4.9, 26.5, 5.66, 7, 3.4)
-  arch(-29, 26.5, 0, 4.32, 7.06, 3.32)
-  eave(-29, 26.5, 7.03, 15.46, 3.75)
-  for (const s of [-1, 1]) kiosk(-29 + s * 5, 7.68, 26.5, 0.88)
+  for (const s of [-1, 1]) wall(-25.55 + s * 3.97, 26.5, 3.62, 7, 3.4)
+  arch(-25.55, 26.5, 0, 4.32, 7.06, 3.32)
+  eave(-25.55, 26.5, 7.03, 11.76, 3.75)
+  for (const s of [-1, 1]) kiosk(-25.55 + s * 4.07, 7.68, 26.5, 0.88)
   flush()
   b = start()
   // Seating, parallel galleries, offices and the eastern garden.
@@ -583,7 +599,11 @@ export function buildCity(scene, m, world) {
   hall(37, 0, 13, 12, 4, 3, 4.85)
   for (let i = -1; i <= 1; i++) rug(37 + i * 3, 0, 2.37, 8.5)
   for (let s of [-1, 1]) {
-    wall(s * 54, 2, 1.4, 4.36, 90)
+    if (s === 1) wall(54, 2, 1.4, 4.36, 90)
+    else {
+      wall(-54, -13, 1.4, 4.36, 60)
+      wall(-54, 43, 1.4, 4.36, 8)
+    }
     wall(s * 24, -44, 48, 4.6, 1)
     hall(s * 15, -37, 9, 6, 3, 2, 4.73)
     tree(11.5 * s, -24.9, 7.54)
@@ -676,8 +696,8 @@ export function buildCity(scene, m, world) {
   for (let j = 0; j < 95; j++) {
     let a = j * 2.39996,
       D = 66 + r() * 37,
-      x = D * sin(a) - 8,
-      z = D * cos(a)
+      z = D * cos(a),
+      x = skylineX(D * sin(a) - 8, z)
     if (z > 47) continue
     let h = r() * 7 + 2.4,
       yw = r() * 7 + 6
@@ -754,9 +774,31 @@ export function buildCity(scene, m, world) {
   const batch = () => b
   market({ batch, items, shade, clocks, block, prop, panel, scene, start, mat, rug, world, movers })
   flush()
+  // A separate batch keeps the palace out of views down the market lane.
+  b = start()
+  palace({
+    b,
+    scene,
+    block,
+    shade,
+    wall,
+    pad,
+    cut,
+    pillar,
+    arch,
+    kiosk,
+    eave,
+    dome,
+    panel,
+    band,
+    rug,
+    bracket,
+    prop,
+  })
+  flush()
   world.stone = solid
   world.can = (x, z) => {
-    if (x < -52.9 || x > 51.3 || z < -42.26 || z > 50.81) return false
+    if (!insideCity(x, z)) return false
     if (
       Math.max(Math.abs(x), Math.abs(z)) < 14.74 &&
       Math.max(Math.abs(x), Math.abs(z)) > 4.3 &&
