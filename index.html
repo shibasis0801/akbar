@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <meta name="theme-color" content="#170f0b" />
+    <title>Akbar · A Day in Sikri</title>
+    <meta
+      name="description"
+      content="Walk the streets of Fatehpur Sikri as an apprentice painter. A single day in the Mughal capital, yours to draw."
+    />
+    <meta property="og:image" content="https://akbar.shibasis.dev/art/dawn.webp" />
+    <link rel="icon" href="/seal.svg" />
+    <link rel="preload" as="image" href="/art/dawn.webp" fetchpriority="high" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/cinzel-500.woff2" />
+    <link rel="stylesheet" href="/game.css" />
+  </head>
+  <body>
+    <canvas id="game" aria-label="Sikri, three-dimensional first person view"></canvas>
+    <div id="lens"></div>
+    <section id="title">
+      <div class="painting"></div>
+      <div class="veil"></div>
+      <div id="goldDust"></div>
+      <div id="titleActions" class="actions">
+        <button data-action="sound" aria-label="Sound" title="Sound" class="round"></button
+        ><button
+          class="round"
+          data-icon="full"
+          aria-label="Fullscreen"
+          title="Fullscreen"
+          data-action="fullscreen"
+        ></button>
+      </div>
+      <main id="front">
+        <div class="seal"><i></i><img src="/seal.svg" alt="" /><i></i></div>
+        <h1>Akbar</h1>
+        <div class="subtitle">A Day in Sikri</div>
+        <div class="start">
+          <button class="imperial" id="begin" data-action="begin"><span>Begin journey</span></button>
+          <div class="links">
+            <button data-action="settings">Settings</button><i></i
+            ><button data-action="credits">Credits</button>
+          </div>
+        </div>
+        <div id="progress" hidden>
+          <div id="loadlabel">Preparing your folio</div>
+          <div class="track"><div></div></div>
+          <small></small>
+        </div>
+      </main>
+      <div class="foot"><span data-icon="phones"></span> Headphones recommended</div>
+      <div class="era">Fatehpur Sikri <i></i> 1580s</div>
+    </section>
+    <div id="hud" hidden>
+      <div id="zone" class="fade"><em></em><strong></strong></div>
+      <div class="actions">
+        <button
+          class="round"
+          data-icon="book"
+          title="Sketchbook · B"
+          aria-label="Sketchbook"
+          data-action="book"
+        ></button>
+        <button
+          class="round"
+          data-icon="map"
+          title="Map · M"
+          aria-label="Map"
+          data-action="map"
+        ></button>
+        <button
+          class="round"
+          data-icon="pause"
+          title="Pause · Esc"
+          aria-label="Pause"
+          data-action="pause"
+        ></button>
+      </div>
+      <div id="guide"></div>
+      <div id="reticle"></div>
+      <div id="dialog" hidden><strong></strong><span></span></div>
+      <div id="hint" hidden></div>
+      <div id="controlsHint"></div>
+      <div id="mobile">
+        <div id="joystick"><span></span></div>
+        <button
+          class="round"
+          data-icon="pen"
+          data-action="sketch"
+          title="Sketch"
+          aria-label="Sketch"
+        ></button>
+        <button
+          class="round"
+          data-icon="sprint"
+          id="run"
+          aria-label="Run"
+          data-action="sprint"
+        ></button>
+      </div>
+      <div id="stats"></div>
+    </div>
+    <div id="shade" hidden></div>
+    <div id="overlay" hidden></div>
+    <div id="notification" role="status"></div>
+    <div id="curtain"></div>
+    <noscript>Enable JavaScript and WebGL 2 to visit Sikri.</noscript>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>

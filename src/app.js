@@ -1,0 +1,1070 @@
+import { clamp, sin, cos, mix } from './geometry.js'
+import { controls } from './input.js'
+import { score } from './sound.js'
+import { places, times, area, encounter, hourName, readings } from './story.js'
+import { paintings, compose, study, saveImage } from './folio.js'
+import {
+  mapPage,
+  primary,
+  settings,
+  credits,
+  button,
+  select,
+  slider,
+  edge,
+  icon,
+  back,
+  heading,
+} from './pages.js'
+const $ = (id) => document.getElementById(id),
+  canvas = $('game')
+const touch =
+  matchMedia('(pointer:coarse)').matches || (navigator.maxTouchPoints > 0 && innerWidth < 1024)
+const load = (key, defaultValue) => {
+  try {
+    return JSON.parse(localStorage.getItem('sikri.' + key)) ?? defaultValue
+  } catch {
+    return defaultValue
+  }
+}
+const store = (key, x) => {
+  try {
+    localStorage.setItem('sikri.' + key, JSON.stringify(x))
+    return true
+  } catch {
+    return false
+  }
+}
+const saved = load('journey', null)
+const options = {
+  quality: navigator.connection?.saveData ? 'auto' : '7680',
+  sensitivity: 1,
+  volume: 0.78,
+  mute: false,
+  captions: true,
+  motion: true,
+  stats: false,
+  ...load('settings', {}),
+}
+const player = { x: -0.29, z: 67.32, y: 1.72, yaw: 0.072, pitch: 0.067 }
+const world = {
+  terrace: false,
+  hour: 0.024,
+  tie: 0,
+  people: null,
+  player,
+  print: false,
+  visits: [],
+  speaking: '',
+  journey: 0,
+  haul: 0,
+}
+const audio = score(world, options)
+let game,
+  engineTask,
+  started = false,
+  mode = 'title',
+  menu = '',
+  from = '',
+  art = load('folio', null),
+  redraw,
+  showUI = true
+let targetHour = null,
+  now = 0,
+  walk = 0,
+  vx = 0,
+  vz = 0,
+  altitude = 0,
+  vy = 0,
+  low = false,
+  currentZone = '',
+  lastZone = 0,
+  lines = [],
+  speechEnd = 0,
+  voice = '',
+  cooldown = -25,
+  tipUntil = 0,
+  notifyTO,
+  frameTimer = 0,
+  saveAt = 0,
+  actionHint = '',
+  actionKey = '',
+  fps = 0,
+  avg = 0,
+  frames = [],
+  lastPerf = 0
+const overlay = $('overlay'),
+  title = $('title'),
+  hud = $('hud'),
+  progress = $('progress'),
+  dialog = $('dialog')
+const playing = () => mode === 'playing'
+const controller = controls(canvas, world, options, {
+  act,
+  playing,
+  front: () => !menu && mode === 'title',
+})
+for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = icon(node.dataset.icon)
+function soundIcon() {
+  const b = document.querySelector('[data-action="sound"]')
+  b.innerHTML = icon(options.mute ? 'muted' : 'sound')
+  b.setAttribute('aria-label', options.mute ? 'Turn on sound' : 'Mute sound')
+}
+soundIcon()
+if (saved) $('begin').querySelector('span').textContent = 'Continue'
+for (let i = 0; i < 45; i++) {
+  const n = document.createElement('i')
+  n.style.cssText =
+    'left:' +
+    Math.random() * 92 +
+    '%;top:' +
+    Math.random() * 100 +
+    '%;animation-delay:-' +
+    Math.random() * 16 +
+    's;animation-duration:' +
+    (8 + Math.random() * 12) +
+    's'
+  $('goldDust').append(n)
+}
+function toast(text, duration = 2600) {
+  $('notification').textContent = text
+  $('notification').classList.add('on')
+  clearTimeout(notifyTO)
+  notifyTO = setTimeout(() => $('notification').classList.remove('on'), duration)
+}
+function persist() {
+  if (!started || player.z > 51) return
+  store('journey', {
+    terrace: world.terrace,
+    x: player.x,
+    z: player.z,
+    yaw: player.yaw,
+    pitch: player.pitch,
+    h: world.hour,
+    tie: world.tie,
+    print: world.print,
+    visits: world.visits,
+    haul: world.haul,
+  })
+}
+function rememberArt() {
+  if (!store('folio', art)) toast('Storage is full. Download the page to keep it.')
+}
+function beginEngine() {
+  if (engineTask) return engineTask
+  engineTask = import('./engine.js').then(async ({ engine }) => {
+    const instance = await engine(canvas, world, options, (n) => {
+      progress.querySelector('.track div').style.width = Math.round(n * 100) + '%'
+      $('loadlabel').textContent =
+        n < 0.55
+          ? 'Mixing the pigments'
+          : n < 0.85
+            ? 'Opening the city gates'
+            : 'First light on the lake'
+      progress.querySelector('small').textContent = Math.round(n * 100) + '%'
+    })
+    return instance
+  })
+  engineTask.catch(() => {})
+  return engineTask
+}
+function close() {
+  overlay.hidden = $('shade').hidden = true
+  overlay.innerHTML = ''
+  overlay.className = ''
+  menu = ''
+  from = ''
+}
+function setdim(c) {
+  $('curtain').style.opacity = c ? 1 : 0
+}
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault()
+  if (!started) return
+  persist()
+  controller.reset()
+  document.exitPointerLock?.()
+  panel(
+    'recover',
+    heading('The graphics device stopped') +
+      '<p>Reload to return to your last save. Auto adjusts the picture to reduce the load.</p><div class="flow">' +
+      edge('autoRetry', 'Reload in Auto') +
+      edge('retry', 'Reload') +
+      '</div>',
+  )
+})
+function resume(lock = true) {
+  close()
+  mode = 'playing'
+  title.hidden = true
+  hud.hidden = !showUI
+  audio.open()
+  if (game) {
+    game.size()
+    game.draw(now, 0, true)
+  }
+  if (lock) controller.lock()
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+}
+async function begin() {
+  if (mode !== 'title' || menu) return
+  mode = 'loading'
+  document.querySelector('.start').hidden = true
+  progress.hidden = false
+  audio.open()
+  try {
+    game = await beginEngine()
+    if (saved) {
+      skipBoat()
+      Object.assign(player, {
+        x: saved.x,
+        z: saved.z,
+        yaw: saved.yaw,
+        pitch: saved.pitch,
+        y: saved.terrace ? 18.03 : 1.64,
+      })
+      Object.assign(world, {
+        terrace: !!saved.terrace,
+        hour: saved.h,
+        tie: saved.tie,
+        print: saved.print,
+        visits: saved.visits || [],
+        haul: saved.haul || 0,
+      })
+    }
+    if (options.quality === '7680' && game.max < 7680)
+      options.quality = game.max >= 3840 ? '3840' : '1920'
+    started = true
+    setdim(true)
+    game.size()
+    game.draw(now, 0.01, true)
+    await new Promise((r) => setTimeout(r, 332))
+    resume(false)
+    progress.hidden = true
+    document.querySelector('.start').hidden = false
+    tipUntil = now + 21
+    if (!saved) say('start')
+    setdim(false)
+    const chart = new Image()
+    chart.src = '/art/map.webp'
+    game.stream()
+  } catch (err) {
+    console.error(err)
+    $('loadlabel').textContent = 'Sikri could not open'
+    progress.querySelector('small').innerHTML =
+      'Enable hardware acceleration or try another browser.<br><br>' + edge('retry', 'Try again')
+  }
+}
+function panel(name, html, kind = '', returnTo = '') {
+  if (playing()) {
+    controller.reset()
+    vx = vz = 0
+    persist()
+    document.exitPointerLock?.()
+  }
+  $('notification').classList.remove('on')
+  mode = started ? 'paused' : 'title'
+  menu = name
+  from = returnTo
+  overlay.className = kind === 'medallion' || kind === 'choice' ? kind : ''
+  overlay.hidden = false
+  $('shade').hidden = kind === 'choice'
+  hud.hidden = true
+  overlay.innerHTML = '<div class="sheet ' + kind + '">' + html + '</div>'
+  overlay.scrollTop = 0
+  if (name !== 'tie' && name !== 'weigh') audio.suspend()
+}
+function pause() {
+  if (!started) return
+  panel(
+    'pause',
+    heading('A Day in Sikri', locationName() + '  ·  ' + hourName(world.hour)) +
+      '<div class="menu">' +
+      button('resume', 'Resume', 'Esc') +
+      button('book', 'Sketchbook', 'B') +
+      button('map', 'Map of Sikri', 'M') +
+      button('wait', 'Change the hour', 'T') +
+      button('photo', 'Take a photograph', '8K') +
+      button('settings', 'Settings & controls') +
+      button('credits', 'Sources & credits') +
+      button('home', 'Return to title') +
+      '</div><div class="flow">' +
+      edge('reset', 'Start a new day') +
+      '</div>',
+  )
+}
+function goBack() {
+  if (world.weigh) world.weigh = null
+  if (playing()) {
+    pause()
+    return
+  }
+  if (!menu) return
+  const prev = from
+  if (prev === 'pause') pause()
+  else if (prev === 'book') book()
+  else if (!started) close()
+  else resume()
+}
+function chooseHour() {
+  panel(
+    'wait',
+    heading('Change the hour', 'The light over Sikri') +
+      '<div class="menu">' +
+      times.map(([name, h, subtitle], i) => button('hour-' + i, name, subtitle)).join('') +
+      '</div><p>The city keeps your choices. Return to any hour as often as you like.</p>' +
+      back(),
+    '',
+    menu === 'pause' ? 'pause' : '',
+  )
+}
+function locationName() {
+  return world.terrace ? 'Upper terrace' : area(player.x, player.z)
+}
+function zone(force = false) {
+  const name = locationName(),
+    label = hourName(world.hour)
+  if (name !== currentZone || force || label !== $('zone').querySelector('em').textContent) {
+    currentZone = name
+    lastZone = now
+    $('zone').querySelector('strong').textContent = name
+    $('zone').querySelector('em').textContent = label
+  }
+  $('zone').classList.toggle('fade', now - lastZone > 5.2)
+}
+function skipBoat() {
+  world.journey = 1
+  Object.assign(player, { x: -0.72, z: 49.59, yaw: 0, pitch: 0.06, y: 1.64, roll: 0 })
+  world.boats[0].position.z = 55
+}
+function clearConversation() {
+  actionKey = ''
+  actionHint = ''
+  $('hint').hidden = true
+  lines = []
+  dialog.hidden = true
+  voice = ''
+  speechEnd = 0
+  world.speaking = ''
+  cooldown = -25
+}
+function travel(i) {
+  const [name, x, z, yaw, pitch] = places[i]
+  if (player.z > 51) skipBoat()
+  world.terrace = i === 9
+  Object.assign(player, { x, z, yaw, pitch, y: world.terrace ? 18.03 : 1.64, roll: 0 })
+  if (!world.terrace && !world.can(x, z)) {
+    for (let k = 1; k < 160; k++) {
+      const x1 = x + Math.cos(k) * k * 0.028,
+        z1 = z + Math.sin(k) * k * 0.028
+      if (world.can(x1, z1)) {
+        player.x = x1
+        player.z = z1
+        break
+      }
+    }
+  }
+  altitude = vy = 0
+  low = false
+  vx = vz = 0
+  clearConversation()
+  zone(true)
+  resume()
+  persist()
+}
+function ceremony() {
+  world.terrace = false
+  if (player.z > 51) skipBoat()
+  Object.assign(player, { x: 0, z: 7.36, y: 1.64, yaw: 0.065, pitch: 0.044 })
+  altitude = vy = vx = vz = 0
+  low = false
+  world.hour = 0.697
+  targetHour = 0.811
+  resume()
+  say('sunset')
+  zone(true)
+}
+function say(id) {
+  let list = readings[id]
+  if (!list) return
+  if (!world.visits.includes(id)) world.visits.push(id)
+  if (id === 'printer') {
+    world.print = true
+    if (art && !art.signed) {
+      art.border = 1
+      rememberArt()
+    }
+  }
+  if (id === 'silver') audio.foley('coin')
+  if (['high', 'low'].includes(id)) audio.foley('rope')
+  lines = list.slice()
+  speechEnd = 0
+  voice = id
+  if (id === 'music') cooldown = now
+  if (id === 'sunset') cooldown = now
+  subtitle()
+}
+function subtitle() {
+  if (now < speechEnd) return
+  if (!lines.length) {
+    dialog.hidden = true
+    world.speaking = ''
+    voice = ''
+    return
+  }
+  const [speaker, text] = lines.shift()
+  world.speaking = speaker
+  const wait = clamp(1.6 + text.length / 24, 2.55, 5.4)
+  speechEnd = now + wait
+  dialog.hidden = false
+  dialog.querySelector('strong').textContent = speaker
+  dialog.querySelector('span').textContent = text
+}
+function weigh() {
+  clearConversation()
+  world.weigh = { target: [3, 5, 6][Math.floor(Math.random() * 3)], mask: 0, hold: 0, motion: 0 }
+  panel(
+    'weigh',
+    '<div class="eyebrow">The money changer</div><h2>Balance the silver</h2><p id="tilt" aria-live="polite">Add brass weights to the empty pan.</p><div class="flow">' +
+      ['Small', 'Medium', 'Large'].map((word, i) => edge('weight-' + i, word)).join('') +
+      back('Leave') +
+      '</div>',
+    'choice',
+  )
+  for (const b of overlay.querySelectorAll('.linebtn')) b.setAttribute('aria-pressed', 'false')
+  audio.foley('coin')
+}
+function weight(i) {
+  const s = world.weigh
+  if (!s) return
+  s.mask ^= 1 << i
+  s.hold = 0
+  audio.foley('coin')
+  const b = overlay.querySelector('[data-action="weight-' + i + '"]')
+  b.classList.toggle('on', !!(s.mask & (1 << i)))
+  b.setAttribute('aria-pressed', b.classList.contains('on'))
+  $('tilt').textContent =
+    s.mask === s.target
+      ? 'The pans are level.'
+      : s.mask < s.target
+        ? 'The silver is heavier. Add a little more.'
+        : 'The brass is heavier. Take a little off.'
+}
+function interact() {
+  const hit = encounter(world)
+  if (actionKey === 'beat') return act('beat')
+  if (actionKey === 'continue' || (voice && voice === hit?.[0])) {
+    speechEnd = 0
+    subtitle()
+    return
+  }
+  if (!hit) {
+    if (!dialog.hidden) {
+      speechEnd = 0
+      subtitle()
+    }
+    return
+  }
+  const id = hit[0]
+  if (id === 'land') {
+    skipBoat()
+    return
+  }
+  if (id === 'ascend' || id === 'descend') return travel(id === 'ascend' ? 9 : 5)
+  if (id === 'tie') {
+    panel(
+      'tie',
+      heading('Where shall we tie it?', 'Karim   ·   Cloth printer') +
+        '<p>The cart has to pass. Yusuf and his players need the shade.</p><div class="flow">' +
+        edge('high', 'Raise it for the cart') +
+        edge('low', 'Keep the musicians here') +
+        edge('back', 'Walk on') +
+        '</div>',
+      'choice',
+    )
+  } else if (id === 'silver') weigh()
+  else if (id === 'ceremony') ceremony()
+  else if (id === 'book') book()
+  else say(id)
+}
+function makeGuide() {
+  if (!options.captions || !game || !world.people) return ''
+  const a = world.people.voice
+  const dx = a.x - player.x,
+    dz = a.z - player.z,
+    d = Math.hypot(dx, dz)
+  const right = (dx * cos(player.yaw) - dz * sin(player.yaw)) / (0.01 + d),
+    forward = -(dx * sin(player.yaw) + dz * cos(player.yaw)) / (0.01 + d)
+  if (d < 4.6 || d > 35 || !dialog.hidden) return ''
+  if (world.hour < 0.69 && now % 22 > 8) return ''
+  const text = world.hour > 0.695 ? 'Singing' : 'A voice rehearsing'
+  return Math.abs(right) > 0.34
+    ? right > 0
+      ? text + '  →'
+      : '←  ' + text
+    : text + (forward > 0 ? ' ahead' : ' behind')
+}
+function prompt() {
+  let [id, label] = encounter(world) || []
+  if (
+    voice === 'music' ||
+    (now - cooldown < 16 &&
+      (['music', 'sunset', 'ceremony'].includes(id) ||
+        (world.hour > 0.69 && Math.hypot(player.x, player.z) < 10)))
+  ) {
+    id = 'beat'
+    label =
+      'Tap a steady pulse ' + [0, 1, 2, 3].map((i) => (i < (world.pulses || 0) ? '◆' : '◇')).join('')
+  } else if (!dialog.hidden && player.z < 51 && (lines.length || id === voice)) {
+    id = 'continue'
+    label = lines.length ? 'Continue' : 'Finish'
+  }
+  if (id !== actionKey || actionHint !== label) {
+    actionKey = id
+    actionHint = label
+    $('hint').hidden = !label
+    $('hint').innerHTML = label ? '<button data-action="act"><kbd>E</kbd>' + label + '</button>' : ''
+  }
+  const guide = makeGuide()
+  $('guide').textContent = guide
+  if (touch) $('controlsHint').textContent = ''
+  else {
+    const n =
+      now < tipUntil
+        ? '<kbd>WASD</kbd> Walk &nbsp; <kbd>F</kbd> Sketch &nbsp; <kbd>M</kbd> Map' +
+          (!document.pointerLockElement ? '<br>Click to look around' : '')
+        : ''
+    if ($('controlsHint').innerHTML !== n) $('controlsHint').innerHTML = n
+  }
+}
+function setTime(i) {
+  if (player.z > 51) skipBoat()
+  if (i === 3) {
+    ceremony()
+    return
+  }
+  targetHour = null
+  world.hour = times[i][1]
+  clearConversation()
+  zone(true)
+  resume()
+}
+function sign() {
+  if (!art) return
+  art.signed = true
+  rememberArt()
+  audio.open()
+  audio.foley('ink')
+  book()
+}
+function book() {
+  const ret = menu === 'pause' ? 'pause' : ''
+  if (!art) {
+    panel(
+      'book',
+      heading('An empty page', 'The imperial workshop') +
+        '<p class="quote">“I need a view of Sikri. You choose where I look first.”</p><p>You usually add colour to someone else’s design. Today the whole page is yours. Face a scene and sketch it with F or the brush. You can finish anywhere.</p><div class="flow">' +
+        primary('sketch', 'Sketch this view') +
+        back() +
+        '</div>',
+      '',
+      ret,
+    )
+    return
+  }
+  const fg = [
+    [-1, 'The view alone'],
+    [0, 'The painter'],
+    [1, 'Cloth merchants'],
+    [2, 'Akbar'],
+    [3, 'The musicians'],
+  ]
+  let ui =
+    '<div class="split"><div class="letter"><canvas id="folio" aria-label="Your painted miniature"></canvas></div><div class="folio-controls">'
+  ui += heading(
+    art.signed ? 'Your first credit' : 'Compose your page',
+    String(art.place + ' · ' + art.hour)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;'),
+  )
+  if (art.signed)
+    ui +=
+      '<p class="quote">“' +
+      (art.subject === 0
+        ? 'So you put yourself in the picture. Good.'
+        : 'I put you there in the corner, just where you stood.') +
+      '”</p><span class="label">Zohra   ·   Colourist</span><p>Two names in red ink. A page for the workshop, and the rest of the day is yours.</p><div class="flow">' +
+      primary('saveArt', 'Save miniature') +
+      edge('edit', 'Revise') +
+      '</div>'
+  else
+    ui +=
+      '<p>Drag a figure into place on the page. Choose who gets the foreground.</p>' +
+      select('subject', 'Foreground', fg, art.subject) +
+      slider('scale', 'Figure size', 180, 720, art.scale, 5) +
+      slider('crop', 'Framing', 0, 1, art.crop, 0.01) +
+      select(
+        'palette',
+        'Border',
+        [
+          [0, 'Malachite'],
+          [1, 'Vermilion'],
+          [2, 'Lapis'],
+          [3, 'Leaf green'],
+        ],
+        art.palette,
+      ) +
+      select(
+        'layout',
+        'Composition',
+        [
+          [0, 'Full view'],
+          [1, 'Raised horizon'],
+        ],
+        art.layout,
+      ) +
+      (world.visits.includes('silver')
+        ? select(
+            'silver',
+            'Rosettes',
+            [
+              [0, 'Gold'],
+              [1, 'Silver'],
+            ],
+            art.silver || 0,
+          )
+        : '') +
+      (world.print
+        ? select(
+            'border',
+            'Printer’s block',
+            [
+              [0, 'Plain'],
+              [1, 'Stamped'],
+            ],
+            art.border,
+          )
+        : '') +
+      '<label class="control">Your name<input id="signature" type="text" data-key="name" maxlength="24" placeholder="Apprentice"></label><div class="flow">' +
+      primary('sign', 'Sign the page') +
+      edge('sketch', 'Redraw') +
+      '</div>'
+  ui += '<div class="flow">' + back(art.signed ? 'Continue exploring' : 'Back') + '</div></div></div>'
+  panel('book', ui, 'medallion', ret)
+  if ($('signature')) $('signature').value = art.name
+  redraw = null
+  const page = $('folio')
+  const download = overlay.querySelector('[data-action="saveArt"]')
+  if (download) download.disabled = true
+  compose(page, art, rememberArt)
+    .then((fn) => {
+      if (page === $('folio')) {
+        redraw = fn
+        if (download) download.disabled = false
+      }
+    })
+    .catch(() => toast('The illustration could not load. Reopen the book to retry.'))
+}
+let busy = false
+async function sketch() {
+  if (!game || busy) return
+  if (art?.signed) {
+    panel(
+      'confirm',
+      heading('Start another page?') +
+        '<p>Save the signed page before replacing it. Your journey will continue.</p><div class="flow">' +
+        edge('replace', 'Start another') +
+        edge('book', 'Keep this page') +
+        '</div>',
+      'choice',
+      'book',
+    )
+    return
+  }
+  busy = true
+  try {
+    const frame = await game.capture()
+    const place = locationName()
+    art = {
+      url: study(frame),
+      place,
+      hour: hourName(world.hour),
+      subject:
+        place === 'Columned hall'
+          ? 2
+          : place === 'Anup Talao'
+            ? 3
+            : place === 'Cloth market' || place === 'Money changer'
+              ? 1
+              : -1,
+      name: art?.name || '',
+      x: 623,
+      y: 1240,
+      scale: 426,
+      crop: 0.5,
+      palette: 0,
+      layout: 0,
+      silver: world.visits.includes('silver') ? 1 : 0,
+      border: world.print ? 1 : 0,
+      signed: false,
+    }
+    rememberArt()
+    audio.foley('page')
+    book()
+  } catch (e) {
+    console.error(e)
+    toast('Could not save this view. Try another resolution.')
+  } finally {
+    busy = false
+  }
+}
+async function photograph() {
+  if (!game || busy) return
+  busy = true
+  toast('Preparing a full-resolution frame…', 7500)
+  try {
+    await new Promise((r) => setTimeout(r, 70))
+    const frame = await game.capture(true)
+    saveImage(frame, 'Akbar-' + frame.width + 'x' + frame.height + '.jpg', 'image/jpeg')
+    toast(frame.width + ' × ' + frame.height + ' photograph saved')
+  } catch {
+    toast('This device could not create an 8K frame.')
+  } finally {
+    busy = false
+  }
+}
+function act(which) {
+  if (!which) return
+  if (which === 'begin') return begin()
+  if (which === 'autoRetry') {
+    options.quality = 'auto'
+    store('settings', options)
+    location.reload()
+    return
+  }
+  if (which === 'retry') {
+    location.reload()
+    return
+  }
+  if (menu === 'recover') return
+  if (which === 'back') return goBack()
+  if (which === 'sound') {
+    options.mute = !options.mute
+    soundIcon()
+    store('settings', options)
+    if (!options.mute) audio.open()
+    audio.setVolume()
+    return
+  }
+  if (which === 'fullscreen') {
+    const req = document.fullscreenElement
+      ? document.exitFullscreen()
+      : document.documentElement.requestFullscreen?.()
+    if (!req) toast('Fullscreen is unavailable in this browser.')
+    req?.catch(() => toast('Fullscreen is unavailable here.'))
+    return
+  }
+  if (which === 'credits') return panel('credits', credits(), 'about', menu)
+  if (which === 'settings') return panel('settings', settings(options, started), 'wide', menu)
+  if (!started) return
+  if (which.startsWith('weight-')) return weight(Number(which.slice(7)))
+  switch (which) {
+    case 'pause':
+      pause()
+      break
+    case 'resume':
+      resume()
+      break
+    case 'home':
+      persist()
+      location.reload()
+      break
+    case 'reset':
+      panel(
+        'reset',
+        heading('Begin again?') +
+          '<p>This replaces the current day and page in this browser.</p><div class="flow">' +
+          edge('restart', 'Begin again') +
+          edge('back', 'Keep playing') +
+          '</div>',
+        'choice',
+        'pause',
+      )
+      break
+    case 'restart':
+      store('journey', null)
+      store('folio', null)
+      location.reload()
+      break
+    case 'book':
+      book()
+      break
+    case 'sketch':
+      sketch()
+      break
+    case 'replace':
+      art = null
+      sketch()
+      break
+    case 'sign':
+      sign()
+      break
+    case 'edit':
+      art.signed = false
+      book()
+      rememberArt()
+      break
+    case 'saveArt':
+      if (redraw) saveImage($('folio'), 'Sikri-the-imperial-workshop.png')
+      break
+    case 'map':
+      panel('map', mapPage(player), 'medallion', menu === 'pause' ? 'pause' : '')
+      break
+    case 'wait':
+      chooseHour()
+      break
+    case 'act':
+      interact()
+      break
+    case 'sprint':
+      controller.toggleRun()
+      break
+    case 'crouch':
+      low = !low
+      break
+    case 'jump':
+      if (altitude <= 0) vy = world.terrace ? 2.39 : 3.46
+      break
+    case 'hide':
+      showUI = !showUI
+      hud.hidden = !showUI
+      break
+    case 'photo':
+      photograph()
+      break
+    case 'stats':
+      options.stats = !options.stats
+      store('settings', options)
+      break
+    case 'beat':
+      if (audio.tap()) {
+        cooldown = -25
+        say('encore')
+      }
+      break
+    case 'high':
+    case 'low':
+      world.tie = which === 'high' ? 1 : 2
+      resume()
+      say(which)
+      break
+    default:
+      if (which.startsWith('travel-')) travel(Number(which.split('-')[1]))
+      if (which.startsWith('hour-')) setTime(Number(which.split('-')[1]))
+  }
+}
+document.addEventListener('click', (e) => {
+  const node = e.target.closest('[data-action]')
+  if (node && !node.disabled) act(node.dataset.action)
+})
+document.addEventListener('input', (e) => {
+  const k = e.target.dataset.key
+  if (!k) return
+  const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value
+  if (menu === 'book' && art) {
+    art[k] = k === 'name' ? value : Number(value)
+    redraw?.()
+    rememberArt()
+    return
+  }
+  options[k] = typeof options[k] === 'number' ? Number(value) : value
+  if (k === 'quality' && game) {
+    game.size()
+    game.draw(now, 0, true)
+  }
+  store('settings', options)
+  audio.setVolume()
+  soundIcon()
+})
+window.addEventListener('resize', () => {
+  if (game && started) {
+    game.size()
+    game.draw(now, 0, true)
+  }
+})
+window.addEventListener('pagehide', persist)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && playing()) pause()
+})
+function advance(dt, keys) {
+  const p = player
+  if (p.z > 51) {
+    const boat = world.boats[0]
+    world.journey += dt / 13
+    const a = clamp(world.journey)
+    boat.position.z = mix(66.2, 55, a * (2 - a))
+    p.z = boat.position.z + 1.12
+    p.x = -0.32 + 0.085 * sin(now * 0.53)
+    p.y = 1.71 + boat.position.y
+    p.roll = options.motion ? boat.rotation.z * 0.54 : 0
+    if (a >= 1 || keys.z > 0.3) skipBoat()
+    return 0
+  }
+  if (targetHour !== null) {
+    const d = targetHour - world.hour
+    if (Math.abs(d) < 0.002) {
+      world.hour = targetHour
+      targetHour = null
+    } else world.hour += Math.sign(d) * Math.min(Math.abs(d), dt * 0.011)
+  } else world.hour = Math.min(0.995, world.hour + dt / 766)
+  if (!world.tie && world.hour > 0.385) {
+    world.tie = 1
+  }
+  let speed = low ? 1.84 : keys.run ? 5.35 : 3.14
+  const L = Math.max(1, Math.hypot(keys.x, keys.z)),
+    x = keys.x / L,
+    z = keys.z / L
+  vx = mix(vx, (x * cos(p.yaw) - z * sin(p.yaw)) * speed, 1 - Math.exp(-18 * dt))
+  vz = mix(vz, (-z * cos(p.yaw) - x * sin(p.yaw)) * speed, 1 - Math.exp(-18 * dt))
+  const length = Math.hypot(vx, vz) * dt,
+    n = Math.ceil(length / 0.093) || 1,
+    lastX = p.x,
+    lastZ = p.z
+  const free = (x, z) => {
+    if (world.terrace) return world.onTerrace(x, z)
+    const c = world.cart
+    const dx = c.position.x - x,
+      dz = c.position.z - z,
+      a = c.rotation.y
+    if (Math.abs(dx * cos(a) - dz * sin(a)) < 0.97 && Math.abs(dx * sin(a) + dz * cos(a)) < 1.46)
+      return false
+    return world.can(x, z)
+  }
+  for (let i = 0; i < n; i++) {
+    const X = p.x + (vx * dt) / n,
+      Z = p.z + (vz * dt) / n
+    if (free(X, p.z)) p.x = X
+    if (free(p.x, Z)) p.z = Z
+  }
+  vy -= 9.81 * dt
+  altitude = Math.max(0, altitude + vy * dt)
+  if (altitude === 0) vy = 0
+  const moved = Math.hypot(p.x - lastX, p.z - lastZ)
+  walk += moved
+  const amount = options.motion ? Math.min(0.023, 0.016 * Math.hypot(vx, vz)) : 0
+  const floor = world.terrace
+    ? Math.max(Math.abs(p.x + 25.5), Math.abs(p.z + 23.67)) < 1.56
+      ? 16.605
+      : 16.34
+    : 0
+  p.y = mix(
+    p.y,
+    floor + (low ? 1.089 : 1.635) + altitude + amount * sin(walk * 6.58),
+    1 - Math.exp(-21 * dt),
+  )
+  p.roll = amount * 0.132 * cos(walk * 3.29)
+  if (
+    !world.visits.includes('paint') &&
+    now - speechEnd > 1 &&
+    Math.hypot(p.x - 11.32, p.z - 21.59) < 3.44
+  )
+    say('paint')
+  if (
+    !world.visits.includes('sunset') &&
+    world.hour > 0.741 &&
+    world.hour < 0.866 &&
+    Math.hypot(p.x, p.z) < 21
+  )
+    say('sunset')
+  return moved
+}
+function frame(ms) {
+  requestAnimationFrame(frame)
+  const seconds = ms / 1000,
+    elapsed = seconds - frameTimer,
+    dt = clamp(elapsed, 0.001, 0.1)
+  frameTimer = seconds
+  const keys = controller.read(dt)
+  if (menu === 'weigh' && world.weigh && !document.hidden) {
+    now += dt
+    game.draw(now, dt)
+    audio.tick(0)
+    const s = world.weigh
+    if (s.mask === s.target) {
+      s.hold += dt
+      if (s.hold > 1.22) {
+        world.weigh = null
+        resume(false)
+        say('silver')
+        if (art && !art.signed) {
+          art.silver = 1
+          rememberArt()
+        }
+        toast('Silver rosettes added to your palette.')
+        persist()
+      }
+    }
+    return
+  }
+  if (!playing() || !game || document.hidden) return
+  now += dt
+  const moved = advance(dt, keys)
+  audio.tick(altitude ? 0 : moved)
+  zone()
+  subtitle()
+  prompt()
+  game.draw(now, dt)
+  if (now - saveAt > 3) {
+    saveAt = now
+    persist()
+  }
+  if (elapsed < 0.8) frames.push(1000 * elapsed)
+  if (seconds - lastPerf >= 1 && frames.length) {
+    const times = frames.sort((a, b) => a - b)
+    fps = (1000 * times.length) / times.reduce((a, b) => a + b, 0)
+    avg = times[Math.floor(0.95 * times.length)]
+    lastPerf = seconds
+    $('stats').textContent = options.stats
+      ? Math.round(fps) +
+        ' FPS   p95 ' +
+        avg.toFixed(1) +
+        ' ms\n' +
+        canvas.width +
+        ' × ' +
+        canvas.height +
+        '   ' +
+        (world.high ? 'Full textures' : 'Base textures')
+      : ''
+    if (times.length >= 8) game.adjust(fps)
+    frames = []
+  }
+}
+requestAnimationFrame(frame)
+if (!navigator.connection?.saveData) {
+  setTimeout(() => {
+    beginEngine()
+    paintings().catch(() => {})
+  }, 470)
+}
+if (location.hostname === '127.0.0.1')
+  window.sikri = {
+    world,
+    options,
+    act,
+    travel,
+    get engine() {
+      return game
+    },
+    get mode() {
+      return mode
+    },
+    get menu() {
+      return menu
+    },
+    get art() {
+      return art
+    },
+    get fps() {
+      return fps
+    },
+  }

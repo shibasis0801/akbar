@@ -1,0 +1,114 @@
+import { places } from './story.js'
+const paths = {
+  pause: 'M8 5v14M16 5v14',
+  map: 'M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15M15 6v15',
+  book: 'M12 6Q6 2 2 5v14q5-2 10 1 5-3 10-1V5q-5-3-10 1v14',
+  pen: 'M4 21L17 4M6 18C7 7 11 3 21 2l-2 8-4 1 2 1c-2 4-4 5-11 6Z',
+  sprint:
+    'M14 4a1.55 1.55 0 1 0 3 0 1.55 1.55 0 1 0-3 0M6 12l2-4 5-1 3 5 4 .5M13 8l-3 6 5 2 1 6M3 20l5-1 2-5',
+  phones: 'M3 14v-2a9 9 0 1 1 18 0v2M3 13q0-1 1-1h3v8H5q-2 0-2-2ZM21 13q0-1-1-1h-3v8h2q2 0 2-2Z',
+  sound: 'M3 9v6h4l5 4V5L7 9zM15 8q4 4 0 8M18 5q7 7 0 14',
+  muted: 'M3 9v6h4l5 4V5L7 9zM16 9l6 6m0-6-6 6',
+  full: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+  back: 'M20 12H4m6-6-6 6 6 6',
+}
+export const icon = (name) =>
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + paths[name] + '"/></svg>'
+export const button = (action, name, key = '') =>
+  `<button data-action="${action}">${name}${key ? '<small>' + key + '</small>' : ''}</button>`
+export const edge = (action, name, on = false) =>
+  `<button data-action="${action}" class="linebtn ${on ? 'on' : ''}">${name}</button>`
+export const back = (label = 'Back') =>
+  `<button class="back" data-action="back">${icon('back')} ${label}</button>`
+export const heading = (text, top = 'Akbar   ·   A Day in Sikri') =>
+  `<span class="eyebrow">${top}</span><h2>${text}</h2>`
+export const primary = (action, text) =>
+  `<button class="imperial" data-action="${action}"><span>${text}</span></button>`
+export const check = (k, label, on) =>
+  `<label class="control">${label}<input type="checkbox" data-key="${k}" ${on ? 'checked' : ''}></label>`
+export const slider = (k, label, min, max, value, step) =>
+  `<label class="control">${label}<input type="range" data-key="${k}" min="${min}" max="${max}" value="${value}" step="${step}"></label>`
+export const select = (k, label, values, val) =>
+  `<label class="control">${label}<select data-key="${k}">${values.map(([v, n]) => '<option value="' + v + '" ' + (v == val ? 'selected' : '') + '>' + n + '</option>').join('')}</select></label>`
+export function settings(o, playing) {
+  return (
+    heading('Settings & controls') +
+    `<div class="split"><div>
+ ${select(
+   'quality',
+   'Graphics',
+   [
+     ['7680', '8K · 7,680 px'],
+     ['3840', '4K · 3,840 px'],
+     ['1920', 'HD · 1,920 px'],
+     ['auto', 'Auto · Frame rate'],
+   ],
+   o.quality,
+ )}
+ ${slider('sensitivity', 'Look speed', 0.3, 2.5, o.sensitivity, 0.1)}
+ ${slider('volume', 'Volume', 0, 1, o.volume, 0.05)}
+ ${check('mute', 'Mute all sound', o.mute)}
+ ${check('captions', 'Sound directions', o.captions)}
+ ${check('motion', 'Walking movement', o.motion)}
+ ${check('stats', 'Performance display', o.stats)}
+ <p>8K renders at up to 7,680 pixels on the long edge. Auto adjusts the resolution to keep movement smooth.</p>
+ </div><div><h3>Walking through Sikri</h3>
+ <p><b>W A S D</b> to move, <b>Shift</b> to run, <b>Space</b> to jump and <b>C</b> to crouch. Click the scene to capture the mouse. You can also drag to look or use the arrow keys.</p>
+ <p><b>E</b> to interact, <b>F</b> to sketch, <b>B</b> for your book, <b>R</b> to tap the pulse. <b>M</b> opens the map, <b>T</b> changes the hour, <b>P</b> takes an 8K photograph, <b>G</b> shows frame times, <b>H</b> hides the display. <b>Esc</b> pauses or returns.</p>
+ <p>On touch, move with the left circle and swipe to look. On a controller, use both sticks, A to act, X to sketch, Y for the map, B to back out, right trigger to run and Start to pause.</p>
+ <div class="flow">${edge('fullscreen', 'Fullscreen')}${playing ? edge('photo', '8K photograph') : ''}</div></div></div>${back()}`
+  )
+}
+const link = (url, label) =>
+  '<a target="_blank" rel="noopener noreferrer" href="' + url + '">' + label + '</a>'
+const ph = (slug, name) => link('https://polyhaven.com/a/' + slug, name)
+const met = (id, title) => link('https://www.metmuseum.org/art/collection/search/' + id, title)
+export function credits() {
+  return (
+    back() +
+    heading('Sources & credits', 'A Day in Sikri') +
+    `
+<p class="quote">A spring day assembled from many days in the early 1580s.</p>
+<h3>What survives</h3>
+<p>The pool, the four bridges, the stepped Panch Mahal and the central column are drawn from the surviving palace and published surveys. Our pool spans 29.26 metres. The other dimensions, road network, shore, working rooms, furnishings and colours are interpretive. The lake comes much closer to the court here. The upper terrace is reached by a scene transition.</p>
+<p>${link('https://www.archnet.org/sites/2636', 'Anup Talao')} · ${link('https://next.archnet.org/sites/2652', 'Daulat Khana')} · ${link('https://archive.org/details/dli.csl.8679', 'E. W. Smith’s survey')} · ${link('https://commons.wikimedia.org/wiki/File:Anup_Talao-1.jpg', 'David Castor')} · ${link('https://commons.wikimedia.org/wiki/File:Fatehpur_Sikri_near_Agra,_Uttar_Pradesh.jpg', 'RndmCrs')} · ${link('https://commons.wikimedia.org/wiki/File:The_interior_of_the_so-called_Divan-i_Khas_in_the_palace_at_Fathpur_Sikri_-_British_Library_Add.Or.4854.jpg', 'Sita Ram')}</p>
+<h3>The court and the city</h3>
+<p>The painters, commission, weighing puzzle and dialogue are fictional. Collaborative manuscript work and the Persian translation of the Mahabharata inform the workshop. The discussion about images draws on interreligious debates. The original meeting place of the Ibadat Khana is disputed. Our columned hall is an imagined setting.</p>
+<p>Akbar’s ideal of <i>sulh-i kull</i>, peace with all, appears in the shared work of the court. The brothers’ private conversation concerns imperial discipleship, often called Din-i Ilahi. It was a personal commitment among a small circle.</p>
+<p>${link('https://www.vam.ac.uk/articles/the-arts-of-the-mughal-empire/', 'V&A · The imperial arts')} · ${link('https://searcharchives.bl.uk/catalog/032-003271913', 'British Library · Razmnama')} · ${link('https://www.cambridge.org/core/books/time-in-early-modern-islam/safavid-mughal-and-ottoman-empires/9D55F0A0262017473EC8A9A7ED86C508', 'Cambridge · Imperial piety')}</p>
+<p>${link('https://franpritchett.com/00litlinks/abulfazl/ain_1_1_18.html', 'Abu’l Fazl')} describes twelve candles and a singer at sunset. Yusuf, the music and the staging beside Anup Talao were created for this chapter.</p>
+<h3>Art & materials</h3>
+<p>The Metropolitan Museum of Art, Open Access (CC0). ${met(448530, 'Printed cotton')}, ${met(452310, 'animal carpet')}, ${met(451959, 'Babur receiving a visitor')}, ${met(448470, 'a court audience')} and ${met(451317, 'a Razmnama page')}. Some paintings postdate the setting and appear here as studies. Public domain images via Wikimedia Commons include ${link("https://commons.wikimedia.org/wiki/File:Jesuits_at_Akbar's_court.jpg", 'Nar Singh, attributed')} and ${link('https://commons.wikimedia.org/wiki/File:Balchand._Akbar_inspecting_construction_for_his_new_capital_Fatehpur_Sikri,_Akbarnama,_1603-5,_Chester_Beatty_Library.jpg', 'Balchand · The building of Sikri')}.</p>
+<p>Title illustration, painted map, carved frieze designs and four miniature figures created with OpenAI ImageGen. All playable spaces use real-time 3D geometry. The painter’s studies use your own view, with ink outlines, pigment colours and gold borders.</p>
+<p>${link('https://polyhaven.com/license', 'Poly Haven · CC0')}. Amal Kumar, ${ph('red_sandstone_pavement', 'pavement')}, ${ph('red_sandstone_tiles', 'tiles')}, ${ph('red_sandstone_wall', 'masonry')} and ${ph('clay_plaster', 'plaster')}. These are material analogues. Greg Zaal and Jarod Guest, ${ph('kloppenheim_06_puresky', 'sky')}. Rob Tuytel and Rico Cilliers, ${ph('island_tree_01', 'Island Tree 01')} and ${ph('island_tree_02', '02')}. Dimitrios Savva and Rico Cilliers, ${ph('weathered_brown_planks', 'wood')}. Colormass and Rico Cilliers, ${ph('rough_linen', 'linen')}. Rico Cilliers, ${ph('brass_pot_01', 'brass pot')}. Kuutti Siitonen, ${ph('wicker_basket_01', 'basket')}. Oliver Harries, ${ph('food_pomegranate_01', 'pomegranate')} and ${ph('wooden_bowl_01', 'bowl')}.</p>
+<h3>Motion & sound</h3>
+<p>Adapted geometry, character shaders, animation, skin, tree views and audio processing from ${link('https://github.com/shibasis0801/konark', 'Konark · Landfall')}. ${link('https://static.makehumancommunity.org/mpfb/faq/can_i_sell_models.html', 'MakeHuman Community core assets')}, CC0. Facial movement from Mika Suominen’s ${link('https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html', 'Faceunits 01')} and Visemes 01.</p>
+<p>The data used in this project was obtained from ${link('https://mocap.cs.cmu.edu/', 'mocap.cs.cmu.edu')}. The database was created with funding from NSF EIA-0196217. Clips 07_01, 07_04, 113_21, 18_08, 19_08, 13_14 and 143_25.</p>
+<p>Original synthesised score, vowel tones, drum, strings, steps and page sounds. Field recordings via Freesound, CC0, edited and mixed. ${link('https://freesound.org/people/nickcase/sounds/552692/', 'nickcase · market')}, ${link('https://freesound.org/people/TimBahrij/sounds/234917/', 'TimBahrij · birds and water')}, ${link('https://freesound.org/people/Alex_hears_things/sounds/352356/', 'Alex_hears_things · shore')} and ${link('https://freesound.org/people/craigsmith/sounds/483355/', 'craigsmith · timber')}.</p>
+<h3>Engine & typography</h3><p>${link('/THREE.txt', 'Three.js · MIT')} with WebGL 2 and Web Audio. Distant props simplified with ${link('https://github.com/zeux/meshoptimizer', 'meshoptimizer')} by Arseny Kapoulkine. ${link('/fonts/cinzel.txt', 'Cinzel')}, ${link('/fonts/cormorant-garamond.txt', 'Cormorant Garamond')} and ${link('/fonts/manrope.txt', 'Manrope')} under the SIL Open Font License. Your page and progress stay in this browser.</p>${back()}`
+  )
+}
+export function mapPage(player) {
+  const px = (x) => 289 + 4.93 * x,
+    py = (z) => 218 + Math.min(64, z) * (z > 0 ? 5.11 : 4.76)
+  const stops = [
+    [284, 479],
+    [284, 413],
+    [225, 380],
+    [367, 327],
+    [291, 218],
+    [161, 100],
+    [293, 67],
+    [76, 211],
+    [477, 215],
+    [118, 61],
+  ]
+  const ink = places
+    .map(([name], i) => {
+      const [a, b] = stops[i]
+      return `<g transform="translate(${a} ${b})" data-action="travel-${i}" tabindex="0" role="button" aria-label="${name}"><circle r="19" fill="transparent"/><circle class="pin" r="13.4" fill="#183832" stroke="#fbd998" stroke-width="2.2"/><text y="4.75" style="font:700 14px Manrope;fill:#fff2d4;stroke:none" text-anchor="middle">${i + 1}</text></g>`
+    })
+    .join('')
+  return `<div class="split"><div class="letter"><svg class="map" viewBox="0 0 568 568" aria-label="Map of Sikri"><image width="568" height="568" href="/art/map.webp"/>${ink}<rect x="6" y="6" width="556" height="556" fill="none" stroke="#865730" stroke-width="3"/>
+ <g transform="translate(${px(player.x)},${py(player.z)}) rotate(${(-player.yaw * 180) / Math.PI})" style="pointer-events:none"><path d="M0-15L9 10 0 6-9 10Z" stroke="#ffebbd" stroke-width="2.3" fill="#9b2118"/></g></svg></div><div>${heading('Sikri', 'Walk or travel directly')}<div class="menu">${places.map(([name, x, z, a, b, desc], i) => button('travel-' + i, i + 1 + '&nbsp; ' + name, desc)).join('')}</div>${back()}</div></div>`
+}

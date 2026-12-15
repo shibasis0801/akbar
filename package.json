@@ -1,0 +1,28 @@
+{
+  "name": "akbar",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "start": "node tools/serve.mjs",
+    "test": "node tools/check.mjs",
+    "deploy": "npm run build && wrangler deploy",
+    "benchmark": "node tools/view.mjs",
+    "format": "prettier --write --single-quote --no-semi --print-width 104 'src/**/*.js' 'tools/*.mjs' public/game.css package.json index.html"
+  },
+  "dependencies": {
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/cormorant-garamond": "^5.3.1",
+    "@fontsource/manrope": "^5.3.2",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10",
+    "meshoptimizer": "^1.3.0",
+    "playwright-core": "1.66.0",
+    "prettier": "3.10.3",
+    "sharp": "0.35.6",
+    "wrangler": "4.173.1"
+  }
+}

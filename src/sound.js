@@ -1,0 +1,279 @@
+// Original phrase. Schedule against the audio clock so a slow frame never changes the pulse.
+const limit = (x) => Math.max(0, Math.min(1, x))
+const notes = [1, 9 / 8, 5 / 4, 4 / 3, 3 / 2, 5 / 3, 15 / 8, 2]
+export function score(world, options) {
+  let c,
+    out,
+    melody,
+    pan,
+    wet,
+    noise,
+    stepIndex = 0,
+    beat = 0,
+    next = 0,
+    foot = 0,
+    encore = 0,
+    pulses = [],
+    last = -1,
+    sungUntil = 0
+  const loops = {},
+    bank = {},
+    cache = new Map()
+  function gain(to, level = 1) {
+    const g = c.createGain()
+    g.gain.value = level
+    g.connect(to)
+    return g
+  }
+  async function open() {
+    if (c) {
+      await c.resume()
+      setVolume()
+      return
+    }
+    try {
+      c = new AudioContext()
+    } catch {
+      return
+    }
+    out = gain(c.destination, 0)
+    setVolume()
+    pan = c.createStereoPanner()
+    pan.connect(out)
+    melody = gain(pan, 0.46)
+    const echo = c.createConvolver(),
+      ir = c.createBuffer(2, Math.floor(c.sampleRate * 1.81), c.sampleRate)
+    for (let i = 0; i < 2; i++) {
+      const a = ir.getChannelData(i)
+      for (let j = 0; j < a.length; j++) a[j] = (Math.random() - 0.5) * Math.pow(1 - j / a.length, 3.4)
+    }
+    echo.buffer = ir
+    wet = gain(out, 0.32)
+    echo.connect(wet)
+    melody.connect(echo)
+    noise = c.createBuffer(1, Math.round(c.sampleRate * 0.25), c.sampleRate)
+    const n = noise.getChannelData(0)
+    for (let i = 0; i < n.length; i++) n[i] = (Math.random() - 0.5) * (1 - i / n.length) ** 4
+    next = c.currentTime + 0.14
+    for (let name of ['lake', 'birds', 'bazaar', 'wood']) {
+      try {
+        const file = await fetch('/audio/' + name + '.mp3')
+        const data = await c.decodeAudioData(await file.arrayBuffer())
+        bank[name] = data
+        if (name === 'wood') continue
+        const node = c.createBufferSource()
+        node.buffer = data
+        node.loop = true
+        loops[name] = gain(out, 0)
+        node.connect(loops[name])
+        node.start()
+      } catch {}
+    }
+  }
+  function setVolume() {
+    if (c) out.gain.setTargetAtTime(options.mute ? 0 : options.volume * 0.67, c.currentTime, 0.086)
+  }
+  function string(freq, g, when = 0, to = melody, life = 3.3) {
+    if (!c) return
+    let b = cache.get(freq)
+    if (!b) {
+      const rate = 32000
+      b = c.createBuffer(1, rate * 4, rate)
+      const a = b.getChannelData(0),
+        ps = (2 * Math.PI * freq) / rate
+      for (let i = 0; i < a.length; i++) {
+        const t = i / rate,
+          z = ps * i
+        let y = 0
+        for (let j = 1; j < 12; j++) {
+          y +=
+            (Math.sin(z * j * (1 + j * j * 0.000035) + 0.09 * Math.sin(z * 0.002)) *
+              Math.sin(j * 1.3) *
+              Math.exp(-t * (1.28 + j * 0.48))) /
+            j ** 0.85
+        }
+        a[i] =
+          (0.76 * y + 0.089 * Math.sin(z * 1.005) * Math.exp(-t)) *
+          (1 - Math.exp(-t * 440)) *
+          (1 - t / 4)
+      }
+      cache.set(freq, b)
+    }
+    const node = c.createBufferSource(),
+      env = gain(to, g)
+    node.buffer = b
+    node.connect(env)
+    const at = c.currentTime + when
+    env.gain.setValueAtTime(g, at)
+    env.gain.exponentialRampToValueAtTime(0.0003, at + life)
+    node.start(at)
+    node.stop(at + life + 0.06)
+    node.onended = () => env.disconnect()
+  }
+  // A wordless vowel, two evolving formants and hand-shaped pitch slides.
+  function sing(from, target, when, duration) {
+    sungUntil = c.currentTime + when + duration * 0.78
+    const start = c.currentTime + when,
+      amp = gain(melody, 0.0001)
+    amp.gain.setValueAtTime(0.0001, start)
+    amp.gain.linearRampToValueAtTime(0.079, start + 0.126)
+    amp.gain.setTargetAtTime(0.0001, start + duration * 0.68, 0.122)
+    const o = c.createOscillator()
+    o.type = 'sawtooth'
+    o.frequency.setValueAtTime(from, start)
+    o.frequency.exponentialRampToValueAtTime(target, start + 0.171)
+    const vib = c.createOscillator()
+    vib.frequency.value = 4.64
+    const depth = gain(o.frequency, 1.98)
+    vib.connect(depth)
+    for (const [f, q, level] of [
+      [320, 1.35, 0.79],
+      [710, 7, 0.72],
+      [1080, 9, 0.6],
+      [2380, 12, 0.15],
+    ]) {
+      const filter = c.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.Q.value = q
+      filter.frequency.setValueAtTime(f * 0.94, start)
+      filter.frequency.linearRampToValueAtTime(f * 1.045, start + duration)
+      o.connect(filter)
+      filter.connect(gain(amp, level))
+    }
+    for (const node of [o, vib]) {
+      node.start(start)
+      node.stop(start + duration + 0.41)
+    }
+    o.onended = () => {
+      amp.disconnect()
+      depth.disconnect()
+    }
+  }
+  function thud(vol = 0.2, when = 0, freq = 146, to = out) {
+    if (!c) return
+    const n = c.createOscillator(),
+      e = gain(to, vol),
+      t = c.currentTime + when
+    n.frequency.setValueAtTime(freq, t)
+    n.frequency.exponentialRampToValueAtTime(freq * 0.595, t + 0.107)
+    e.gain.setValueAtTime(vol, t)
+    e.gain.exponentialRampToValueAtTime(0.0001, t + 0.28)
+    n.connect(e)
+    n.start(t)
+    n.stop(t + 0.31)
+    n.onended = () => e.disconnect()
+  }
+  function foley(what) {
+    if (!c) return
+    if (what === 'rope' && bank.wood) {
+      const n = c.createBufferSource()
+      n.buffer = bank.wood
+      n.connect(gain(out, 0.36))
+      n.start()
+      return
+    }
+    if (what === 'coin' || what === 'ink' || what === 'page') {
+      string(what === 'coin' ? 879 : 294, 0.23, 0, out)
+      string(what === 'ink' ? 588 : 441, 0.14, 0.144, out)
+    }
+    if (what === 'step' || what === 'page') {
+      if (what === 'step') thud(0.061, 0, 127 + 40 * Math.random())
+      const n = c.createBufferSource(),
+        f = c.createBiquadFilter()
+      n.buffer = noise
+      f.type = 'lowpass'
+      f.frequency.value = what === 'step' ? 1470 : 2890
+      n.playbackRate.value = what === 'step' ? 0.87 + Math.random() * 0.43 : 0.35
+      n.connect(f)
+      f.connect(gain(out, 0.119))
+      n.start()
+    }
+  }
+  function tap() {
+    if (!c) return false
+    const t = c.currentTime
+    thud(0.38, 0, 188)
+    pulses = pulses.filter((k) => t - k < 2.57)
+    if (!pulses.length || t - pulses.at(-1) > 0.22) pulses.push(t)
+    world.pulses = pulses.length
+    if (pulses.length >= 4) {
+      const a = pulses.slice(-4),
+        gap = (a[3] - a[0]) / 3
+      if (gap > 0.28 && gap < 0.82 && a.slice(1).every((t, i) => Math.abs(t - a[i] - gap) < 0.142)) {
+        world.pulses = 4
+        encore = t + 15
+        beat = 0
+        next = t + 0.08
+        pulses = []
+        return true
+      }
+    }
+    return false
+  }
+  function tick(distance) {
+    if (!c || c.state !== 'running') return
+    const t = c.currentTime,
+      p = world.player,
+      voice = world.people?.voice || { x: 0, z: 54 },
+      dx = voice.x - p.x,
+      dz = voice.z - p.z
+    const d = Math.hypot(dx, dz),
+      sunset = world.hour > 0.695,
+      dark = world.hour > 0.9
+    world.singing = t < sungUntil
+    if (!pulses.length || t - pulses.at(-1) > 1) world.pulses = 0
+    const volume =
+      (p.x < -34 ? 0.17 : 1) *
+      (0.175 + 0.64 / (1 + (d / (sunset ? 15 : 7)) ** 1.67)) *
+      (dark ? 0.61 : 1)
+    melody.gain.setTargetAtTime(volume, t, 0.16)
+    pan.pan.setTargetAtTime((0.81 * (Math.cos(p.yaw) * dx - Math.sin(p.yaw) * dz)) / (1 + d), t, 0.21)
+    wet.gain.setTargetAtTime(p.z < -26 || world.tie === 1 ? 0.54 : 0.25, t, 0.19)
+    for (const [k, g] of Object.entries(loops)) {
+      const amount =
+        k === 'lake'
+          ? Math.max(limit((p.z - 42) / 10), 0.52 * limit(1 - Math.hypot(p.x, p.z) / 25))
+          : k === 'birds'
+            ? dark
+              ? 0.024
+              : 0.27
+            : limit(1 - Math.hypot(p.x, p.z - 37) / 26) * (dark ? 0.12 : 0.38)
+      g.gain.setTargetAtTime(amount, t, 0.4)
+    }
+    if (distance > 0) {
+      foot += distance
+      if (foot > 0.924) {
+        foot = 0
+        foley('step')
+      }
+    }
+    if (last !== sunset) {
+      last = sunset
+      beat = 0
+      next = t + 0.04
+    }
+    if (t - next > 0.26) next = t
+    while (next < t + 0.135) {
+      const wait = Math.max(0, next - t),
+        a = beat % 32
+      if (beat % 4 === 0) string([73.5, 110.25, 147, 147][(beat >> 2) % 4], 0.32, wait)
+      if (beat % 2 === 0 && (!dark || a < 16)) {
+        const phrase = [0, 2, 4, 3, 2, 1, 0, 1, 2, 3, 5, 4, 3, 2, 1, sunset ? 0 : -1]
+        const key = phrase[a / 2]
+        if (key >= 0) string(294 * notes[key], 0.115, wait)
+      }
+      if (a === 0 || a === 4 || a === 8 || a === 12 || ((sunset || encore > t) && a % 4 === 0)) {
+        const key = [0, 2, 4, 3, 5, 4, 2, 0][a / 4]
+        sing(147 * notes[Math.max(0, key - 1)], 147 * notes[key], wait, a === 28 ? 2.31 : 1.67)
+      }
+      if (sunset || encore > t || (world.tie && d < 11)) {
+        if ([0, 3, 4, 7, 9, 12].includes(a % 16))
+          thud(a % 4 ? 0.145 : 0.24, wait, a % 4 ? 225 : 119, melody)
+        if (encore > t && a % 2) string(441 * notes[a % 6], 0.18, wait)
+      }
+      next += 0.545
+      beat++
+    }
+  }
+  return { open, setVolume, foley, tap, tick, suspend: () => c?.suspend() }
+}
