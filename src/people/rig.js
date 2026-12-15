@@ -34,6 +34,7 @@ function bake() {
   const frames = new Int16Array(stored.slice().buffer),
     rows = Math.ceil(total / WIDE)
   data = new Float32Array(WIDE * CELL * rows * 4)
+  const upright = new T.Quaternion()
   const qa = new T.Quaternion(),
     qb = new T.Quaternion(),
     q = rest.map(() => new T.Quaternion()),
@@ -61,7 +62,17 @@ function bake() {
           frames[b + 4 * j + 2],
           frames[b + 4 * j + 3],
         ).normalize()
-        q[j].copy(qa).slerp(qb, t)
+        const joint = q[j].copy(qa).slerp(qb, t)
+        // These clips store absolute rotations. The captured resting clip includes
+        // a long neck stretch, so centre that take and keep the conversational turns.
+        if (j === 3 || j === 4) {
+          const idle = source.name === 'stand'
+          const weight = idle ? 0.19 : source.stride ? 0.44 : 0.61
+          const limit = j === 3 ? 0.239 : 0.49
+          const use = Math.min(weight, limit / Math.max(0.0001, joint.angleTo(upright)))
+          joint.slerp(upright, 1 - use)
+        } else if (j <= 2 && source.name === 'laugh') joint.slerp(upright, 0.46)
+        else if (j <= 2 && source.name === 'gesture') joint.slerp(upright, 0.3)
       }
       p[0]
         .set(frames[a + 4 * BONES], frames[a + 4 * BONES + 1], frames[a + 4 * BONES + 2])
@@ -139,7 +150,13 @@ mat4 rigBone(float slot,float j){
  return mat4(a.x,b.x,c.x,0.,a.y,b.y,c.y,0.,a.z,b.z,c.z,0.,a.w,b.w,c.w,1.);
 }
 mat4 rigPose(float slot){
- return rigWeights.x*rigBone(slot,rigBones.x)+rigWeights.y*rigBone(slot,rigBones.y)+rigWeights.z*rigBone(slot,rigBones.z)+rigWeights.w*rigBone(slot,rigBones.w);
+ mat4 result=rigBone(slot,rigBones.x);
+ if(rigWeights.y>0.){
+    result=rigWeights.x*result+rigWeights.y*rigBone(slot,rigBones.y);
+    if(rigWeights.z>0.)result+=rigWeights.z*rigBone(slot,rigBones.z);
+    if(rigWeights.w>0.)result+=rigWeights.w*rigBone(slot,rigBones.w);
+ }
+ return result;
 }
 `
 // Adds the skeleton to a compiled material. `slot` is GLSL that declares

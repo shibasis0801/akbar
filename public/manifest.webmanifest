@@ -1,0 +1,11 @@
+{
+  "name": "Akbar · A Day in Sikri",
+  "short_name": "Akbar",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#170f0b",
+  "theme_color": "#170f0b",
+  "icons": [{ "src": "/seal.svg", "type": "image/svg+xml", "sizes": "any" }]
+}

@@ -10,6 +10,8 @@
     "deploy": "npm run build && wrangler deploy",
     "benchmark": "node tools/view.mjs",
     "activities": "node tools/activities.mjs",
+    "handheld": "node tools/handheld.mjs",
+    "throughput": "node tools/throughput.mjs",
     "poster": "node tools/poster.mjs",
     "format": "prettier --write --single-quote --no-semi --print-width 104 'src/**/*.js' 'tools/*.mjs' public/game.css package.json index.html"
   },

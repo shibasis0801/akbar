@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { courtZ, square } from './court.js'
 import { jobs } from './commission.js'
 import { lens } from './camera.js'
 import { buildCity } from './city.js'
@@ -34,13 +35,20 @@ export async function engine(canvas, world, options, report) {
   await new Promise((r) => setTimeout(r, 0))
   const animate = company(scene, mats, world, clock)
   const assets = mats.details(layout.items)
-  let automatic = 1
+  let automatic = 1,
+    fast = 3968,
+    stable = 0
   function size(mode = options.quality, customWidth = 0, customHeight = 0) {
     const aspect = customWidth ? customWidth / customHeight : innerWidth / innerHeight
     const long =
       mode === 'auto'
         ? Math.min(Math.max(innerWidth, innerHeight) * Math.min(devicePixelRatio, 2), 3840) * automatic
-        : Number(mode)
+        : mode === 'speed'
+          ? Math.min(
+              fast,
+              world.player.z > 27 && world.player.z < 51 && world.player.y < 5 ? 3840 : 4736,
+            )
+          : Number(mode)
     // Chrome also caps total drawing-buffer pixels. Fit the 8K pixel budget to tall windows.
     const edge = Math.min(
       limit,
@@ -65,9 +73,12 @@ export async function engine(canvas, world, options, report) {
     camera.rotation.set(p.pitch, p.yaw, p.roll || 0, 'YXZ')
     lens(camera, world, p)
     if (world.match) {
-      const height = Math.max(7.12, 5.05 / camera.aspect)
-      camera.position.set(0.001, height, -19.9)
-      camera.lookAt(0, 0.02, -20.28)
+      // The full cross sits to the left of the move panel, including the
+      // last square on the near arm. Leave enough room for the raised pieces.
+      const span = (11 * square) / Math.min(0.84, 0.428 * camera.aspect)
+      const height = span / (2 * Math.tan((camera.fov * Math.PI) / 360))
+      camera.position.set(0.202 * span * camera.aspect, height + 0.04, courtZ)
+      camera.rotation.set(-Math.PI / 2, 0, 0, 'YXZ')
     }
     if (world.job) {
       const j = jobs[world.job.id]
@@ -100,6 +111,31 @@ export async function engine(canvas, world, options, report) {
     renderer.render(scene, camera)
   }
   function adjust(hz) {
+    if (options.quality === 'speed') {
+      // Leave headroom for crowds. Ignore isolated stalls and avoid hunting against vsync.
+      const capped = [60, 75, 90, 100].some((rate) => Math.abs(hz - rate) < 1.7)
+      const scale = capped
+        ? 1
+        : hz < 116
+          ? clamp(Math.sqrt(hz / 134), 0.73, 0.94)
+          : hz > 148
+            ? 1.065
+            : 1
+      if (scale === 1) {
+        stable = 0
+        return
+      }
+      if (scale > 1 && ++stable < 2) return
+      stable = 0
+      const p = world.player
+      const inMarket = p.z > 27 && p.z < 51 && Math.abs(p.x) < 20 && p.y < 5
+      const target = clamp(Math.round((fast * scale) / 128) * 128, 1536, inMarket ? 3840 : 4736)
+      if (fast !== target) {
+        fast = target
+        size()
+      }
+      return
+    }
     if (options.quality !== 'auto') return
     const factor = hz < 47 ? 0.85 : hz > 58 ? 1.065 : 1
     let target = clamp(automatic * factor, 0.55, 1)
@@ -142,8 +178,9 @@ export async function engine(canvas, world, options, report) {
   draw(0, 0, true)
   report(0.98)
   const stream = () =>
-    mats.high(() => {
+    mats.high((label) => {
+      world.textures = label
       world.high = true
-    })
+    }, options.compact)
   return { draw, size, adjust, stream, capture, camera, scene, max: limit, renderer }
 }

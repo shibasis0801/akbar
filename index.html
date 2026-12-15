@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="booting">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -14,20 +14,8 @@
     />
     <meta property="og:image" content="https://akbar.shibasis.dev/art/court.jpg" />
     <link rel="icon" href="/seal.svg" />
-    <link
-      rel="preload"
-      as="image"
-      href="/art/court.jpg"
-      media="(aspect-ratio > 1/1)"
-      fetchpriority="high"
-    />
-    <link
-      rel="preload"
-      as="image"
-      href="/art/court-tall.jpg"
-      media="(max-aspect-ratio: 1/1)"
-      fetchpriority="high"
-    />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preload" as="image" href="/art/court.jpg" media="(pointer: fine)" fetchpriority="high" />
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/cinzel-500.woff2" />
     <link rel="stylesheet" href="/game.css" />
   </head>
@@ -38,6 +26,7 @@
       <div class="poster"></div>
       <div class="veil"></div>
       <div id="titleActions" class="actions">
+        <button data-action="flip" aria-label="Flip landscape" data-icon="flip" class="round"></button>
         <button data-action="sound" aria-label="Sound" title="Sound" class="round"></button>
         <button
           class="round"
@@ -118,6 +107,15 @@
       <div id="hint" hidden></div>
       <div id="controlsHint"></div>
       <div id="mobile">
+        <button class="round" data-icon="jump" data-action="jump" aria-label="Jump"></button>
+        <button
+          class="round"
+          data-icon="duck"
+          data-action="crouch"
+          aria-label="Crouch"
+          aria-pressed="false"
+        ></button>
+        <button class="round" data-icon="focus" id="focus" aria-label="Hold to look closely"></button>
         <div id="joystick"><span></span></div>
         <button
           class="round"
@@ -141,6 +139,6 @@
     <div id="notification" role="status"></div>
     <div id="curtain"></div>
     <noscript>Enable JavaScript and WebGL 2 to visit Sikri.</noscript>
-    <script type="module" src="/src/app.js"></script>
+    <script type="module" src="/src/start.js"></script>
   </body>
 </html>

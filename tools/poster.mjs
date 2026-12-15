@@ -17,23 +17,21 @@ try {
   await page.goto('http://127.0.0.1:' + server.address().port)
   await page.waitForSelector('#title.live')
   await page.evaluate(() => sikri.engine.stream())
-  for (const [file, w, h] of [
-    ['court', 3840, 2160],
-    ['court-tall', 1170, 2532],
-  ]) {
-    const jpeg = await page.evaluate(
-      ({ w, h }) => {
-        sikri.engine.size('3840', w, h)
-        sikri.engine.draw(0, 0, true)
-        return document.getElementById('game').toDataURL('image/jpeg', 0.923).split(',')[1]
-      },
-      { w, h },
-    )
-    const bytes = Buffer.from(jpeg, 'base64')
-    assert.ok(bytes.length > 75000)
-    await writeFile('public/art/' + file + '.jpg', bytes)
-    console.log('Captured', file, w, h, bytes.length)
-  }
+  const file = 'court',
+    w = 3840,
+    h = 2160
+  const jpeg = await page.evaluate(
+    ({ w, h }) => {
+      sikri.engine.size('3840', w, h)
+      sikri.engine.draw(0, 0, true)
+      return document.getElementById('game').toDataURL('image/jpeg', 0.923).split(',')[1]
+    },
+    { w, h },
+  )
+  const bytes = Buffer.from(jpeg, 'base64')
+  assert.ok(bytes.length > 75000)
+  await writeFile('public/art/' + file + '.jpg', bytes)
+  console.log('Captured', file, w, h, bytes.length)
 } finally {
   await browser.close()
   server.close()

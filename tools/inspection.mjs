@@ -1,0 +1,104 @@
+// Fixed camera tests in the live scene. Keep the time, lens and blocking reproducible.
+import { serve } from './serve.mjs'
+import { chromium } from 'playwright-core'
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+const tag = process.env.TAG || 'detail'
+await mkdir('work', { recursive: true })
+const srv = await serve()
+const browser = await chromium.launch({
+  channel: 'chrome',
+  headless: true,
+  args: ['--enable-gpu', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])],
+})
+try {
+  const p = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const issues = []
+  p.on('pageerror', (e) => {
+    console.error(e)
+    issues.push(e.message)
+  })
+  p.on('console', (m) => {
+    if (['warning', 'error'].includes(m.type())) console.log(m.type(), m.text().slice(0, 1500))
+    if (m.type() === 'error') issues.push(m.text())
+  })
+  await p.goto('http://127.0.0.1:' + srv.address().port)
+  await p.waitForSelector('#title.live')
+  await p.evaluate(() => (sikri.options.quality = '3840'))
+  await p.click('#begin')
+  await p.waitForSelector('#hud')
+  if (!process.env.BASE_ONLY) await p.waitForFunction(() => sikri.world.high, null, { timeout: 90000 })
+  await p.keyboard.press('q')
+  console.log(
+    await p.evaluate(() => {
+      const { world: w, engine: e } = sikri,
+        gl = e.renderer.getContext(),
+        report = {}
+      e.scene.traverse((o) => {
+        if (o.name.includes('Costume ')) report[o.name] = o.geometry.index.count / 3
+      })
+      const { renderer: r } = e
+      Object.assign(w, { preview: null, photo: true, journey: 1, hour: 0.27 })
+      return [
+        r.capabilities.maxTextures,
+        gl.getSupportedExtensions().filter((s) => s.includes('compressed')),
+        report,
+        r.info.memory,
+      ]
+    }),
+  )
+  for (const [name, k, dist, zoom, y, angle, hour, x = 6, z = 16, t = 4.27] of [
+    ['artisan', 'printer', 1.15, 3.8, 1.575, -2.92, 0.35],
+    ['weaver', 'dyer', 1.18, 3.65, 1.585, -3.29, 0.37],
+    ['reader', 'reader', 1.19, 3.7, 1.562, -2.9, 0.37],
+    ['trader', 'attendant', 1.26, 3.3, 1.59, 2.8, 0.21],
+    ['coat', 'cashier', 1.6, 1.8, 1.314, 3.25, 0.29],
+    ['tailor', 'printer', 3, 1.69, 1.13, 3.11, 0.23],
+    ['distance', 'printer', 7.2, 4.5, 1.14, 3.11, 0.23],
+    ['carving', '', 0, 1.37, 1.59, 0.038, 0.28, 4.85, 32.47],
+    ['pavers', '', -0.884, 1.13, 1.5, 1.42, 0.28, 3.2, 16.5],
+    ['wood', '', -0.32, 1, 1.53, 0.4, 0.16, -0.4, 48.4],
+    ['court', '', 0.046, 1, 1.58, 0.845, 0.308, 12, 14.92],
+  ]) {
+    if (process.env.ONLY && !process.env.ONLY.split(',').includes(name)) continue
+    const data = await p.evaluate(
+      ({ k, dist, zoom, y, angle, hour, x, z, t }) => {
+        const { world: w, engine: e } = sikri,
+          player = w.player
+        w.hour = hour
+        w.zoom = zoom
+        let actor, old
+        if (k) {
+          actor = w.people[k]
+          old = { ...actor }
+          Object.assign(actor, { x, z, a: angle, scale: 1, loop: 'stand' })
+          Object.assign(player, {
+            x: x - Math.sin(angle) * dist,
+            z: z - Math.cos(angle) * dist,
+            y,
+            yaw: angle + Math.PI,
+            pitch: 0,
+            roll: 0,
+          })
+        } else Object.assign(player, { x, z, y, yaw: angle, pitch: dist, roll: 0 })
+        e.draw(t, 0, true)
+        const c = document.createElement('canvas')
+        c.width = 1560
+        c.height = 975
+        const ctx = c.getContext('2d')
+        ctx.imageSmoothingQuality = 'high'
+        ctx.drawImage(document.querySelector('#game'), 0, 0, c.width, c.height)
+        if (k) Object.assign(actor, old)
+        return c.toDataURL('image/jpeg', 0.976).split(',')[1]
+      },
+      { k, dist, zoom, y, angle, hour, x, z, t },
+    )
+    await (
+      await import('node:fs/promises')
+    ).writeFile('work/' + tag + '-' + name + '.jpg', Buffer.from(data, 'base64'))
+  }
+  assert.deepEqual(issues, [])
+} finally {
+  await browser.close()
+  srv.close()
+}

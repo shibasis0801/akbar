@@ -160,7 +160,7 @@ try {
   await shot('board')
   await click('piece-0')
   await page.waitForTimeout(1150)
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 844, height: 390 })
   await press('e')
   await shot('board-mobile')
   await press('2')

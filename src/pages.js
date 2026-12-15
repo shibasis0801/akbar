@@ -1,5 +1,10 @@
+import { offered } from './sensors.js'
 import { places } from './story.js'
 const paths = {
+  jump: 'M4 19h16M12 15V3m-6 6 6-6 6 6',
+  duck: 'M4 21h16M12 3v13M6 10l6 6 6-6',
+  flip: 'M4 11a8 8 0 0 1 14-4l2 3m0-5v5h-5M20 13a8 8 0 0 1-14 4l-2-3m0 5v-5h5',
+  focus: 'M3 12q9-14 18 0-9 14-18 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   gear: 'M4 7h8m4 0h4M4 17h3m4 0h9M16 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0M11 17a2 2 0 1 1-4 0a2 2 0 1 1 4 0',
   left: 'm15 5-7 7 7 7',
   right: 'm9 5 7 7-7 7',
@@ -43,27 +48,31 @@ export function settings(o, playing) {
    'Graphics',
    [
      ['7680', '8K · 7,680 px'],
+     ['speed', '120 FPS · Adaptive'],
      ['3840', '4K · 3,840 px'],
      ['1920', 'HD · 1,920 px'],
      ['auto', 'Auto · Frame rate'],
    ],
    o.quality,
  )}
+ ${check('compact', playing ? 'Compact textures on restart' : 'Compact textures', o.compact)}
  ${slider('sensitivity', 'Look speed', 0.3, 2.5, o.sensitivity, 0.1)}
  ${slider('volume', 'Volume', 0, 1, o.volume, 0.05)}
+ ${slider('music', 'Music', 0, 1, o.music, 0.05)}
  ${check('mute', 'Mute all sound', o.mute)}
  ${check('captions', 'Sound directions', o.captions)}
  ${check('motion', 'Walking movement', o.motion)}
  ${check('stats', 'Performance display', o.stats)}
- <p>8K renders at up to 7,680 pixels on the long edge. Auto adjusts the resolution to keep movement smooth.</p>
+ ${offered ? check('motionLook', 'Turn phone to look', o.motionLook) + check('tiltSteer', 'Tilt to steer the boat', o.tiltSteer) : ''}
+ <p>8K renders at up to 7,680 pixels on the long edge. Adaptive aims for 120 FPS by adjusting resolution with the workload. Frame rates depend on your hardware and display. Auto favours battery life.</p>
  </div><div><h3>Walking through Sikri</h3>
  <p><b>W A S D</b> to move, <b>Shift</b> to run, <b>Space</b> to jump and <b>C</b> to crouch. Click the scene to capture the mouse. You can also drag to look or use the arrow keys.</p>
  <p>Row with <b>W</b>, steer with <b>A/D</b>, pull harder with <b>R</b> or step ashore with <b>E</b>. On the terrace, press <b>R</b> to call the pigeons. <b>N</b> toggles the painter’s route.</p>
  <p>Hold right mouse to focus and scroll to zoom. <b>L</b> opens the flying camera. Use <b>Space / C</b> to rise or lower it.</p>
  <p><b>E</b> to interact, <b>F</b> to sketch, <b>B</b> for your book, <b>R</b> to tap the pulse. <b>M</b> opens the map, <b>T</b> changes the hour, <b>P</b> takes an 8K photograph, <b>G</b> shows frame times, <b>H</b> hides the display. <b>Esc</b> pauses or returns.</p>
  <p>At a craft bench, press <b>E</b> when the pointer crosses gold. In the Pachisi court, <b>E</b> throws and <b>1 / 2</b> moves a counter. The map also leads to the terrace and workshop.</p>
- <p>On touch, move with the left circle and swipe to look. Tap the oar for a stronger stroke. On a controller, use both sticks, A to act, X to sketch, Y for the map, B to back out, right trigger to run and Start to pause.</p>
- <div class="flow">${edge('fullscreen', 'Fullscreen')}${playing ? edge('photo', '8K photograph') : ''}</div></div></div>${back()}`
+ <p>On touch, drag anywhere on the left to walk, push past the ring to run and swipe on the right to look. Hold the eye for a closer view. Pinch to zoom and tap twice to level the view. At the lake, steer on the left and tap the oar to row. On a controller, use both sticks, A to act, X to sketch, Y for the map, B to back out, right trigger to run and Start to pause.</p>
+ <div class="flow"><span class="flip">${edge('flip', 'Flip landscape')}</span>${edge('fullscreen', 'Fullscreen')}${playing ? edge('photo', '8K photograph') : ''}</div></div></div>${back()}`
   )
 }
 const link = (url, label) =>
@@ -90,10 +99,10 @@ export function credits() {
 <p>Painted map, carved frieze designs and four miniature figures created with OpenAI ImageGen. The title opens on a live view of the playable city. A frame from the same camera covers loading. The painter’s studies use your own view, with ink outlines, pigment colours and gold borders.</p>
 <p>${link('https://polyhaven.com/license', 'Poly Haven · CC0')}. Amal Kumar, ${ph('red_sandstone_pavement', 'pavement')}, ${ph('red_sandstone_tiles', 'tiles')}, ${ph('red_sandstone_wall', 'masonry')} and ${ph('clay_plaster', 'plaster')}. These are material analogues. Greg Zaal and Jarod Guest, ${ph('kloppenheim_06_puresky', 'sky')}. Rob Tuytel and Rico Cilliers, ${ph('island_tree_01', 'Island Tree 01')} and ${ph('island_tree_02', '02')}. Dimitrios Savva and Rico Cilliers, ${ph('weathered_brown_planks', 'wood')}. Colormass and Rico Cilliers, ${ph('rough_linen', 'linen')}. Rico Cilliers, ${ph('brass_pot_01', 'brass pot')}. Kuutti Siitonen, ${ph('wicker_basket_01', 'basket')}. Oliver Harries, ${ph('food_pomegranate_01', 'pomegranate')} and ${ph('wooden_bowl_01', 'bowl')}.</p>
 <h3>Motion & sound</h3>
-<p>Adapted geometry, character shaders, animation, skin, tree views and audio processing from ${link('https://github.com/shibasis0801/konark', 'Konark · Landfall')}. ${link('https://static.makehumancommunity.org/mpfb/faq/can_i_sell_models.html', 'MakeHuman Community core assets')}, CC0. Facial movement from Mika Suominen’s ${link('https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html', 'Faceunits 01')} and Visemes 01.</p>
+<p>Adapted touch controls, landscape stage, geometry, character shaders, animation, skin, tree views and audio processing from ${link('https://github.com/shibasis0801/konark', 'Konark · Landfall')}. ${link('https://static.makehumancommunity.org/mpfb/faq/can_i_sell_models.html', 'MakeHuman Community core assets')}, CC0. Facial movement from Mika Suominen’s ${link('https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html', 'Faceunits 01')} and Visemes 01. Faces shaped with MPFB morph targets and detailed with CC0 skin maps from ${link('https://static.makehumancommunity.org/assets/assetpacks/skins01.html', 'CutOff3D · Indian Female Enhanced')} and ${link('https://static.makehumancommunity.org/assets/assetpacks/skins02.html', 'Mindfront · Middle Age African Male')}.</p>
 <p>The data used in this project was obtained from ${link('https://mocap.cs.cmu.edu/', 'mocap.cs.cmu.edu')}. The database was created with funding from NSF EIA-0196217. Clips 07_01, 07_04, 113_21, 18_08, 19_08, 13_14 and 143_25.</p>
-<p>Original synthesised score, vowel tones, drum, strings, steps and page sounds. Field recordings via Freesound, CC0, edited and mixed. ${link('https://freesound.org/people/nickcase/sounds/552692/', 'nickcase · market')}, ${link('https://freesound.org/people/TimBahrij/sounds/234917/', 'TimBahrij · birds and water')}, ${link('https://freesound.org/people/Alex_hears_things/sounds/352356/', 'Alex_hears_things · shore')} and ${link('https://freesound.org/people/craigsmith/sounds/483355/', 'craigsmith · timber')}.</p>
-<h3>Engine & typography</h3><p>${link('/THREE.txt', 'Three.js · MIT')} with WebGL 2 and Web Audio. Distant props simplified with ${link('https://github.com/zeux/meshoptimizer', 'meshoptimizer')} by Arseny Kapoulkine. ${link('/fonts/cinzel.txt', 'Cinzel')}, ${link('/fonts/cormorant-garamond.txt', 'Cormorant Garamond')} and ${link('/fonts/manrope.txt', 'Manrope')} under the SIL Open Font License. Your page and progress stay in this browser.</p>${back()}`
+<p><i>The First Rain at Sikri</i> is an original instrumental for this game. Flute, harp, violin, viola and cello notes from ${link('https://github.com/sgossner/VSCO-2-CE', 'Versilian Studios Chamber Orchestra 2 · Community Edition')}, CC0. Recordings by Sam Gossner and Simon Dalzell, sample editing by Elan Hickler of Soundemote. Synthesised percussion, vowel tones, footsteps and page sounds. Field recordings via Freesound, CC0, edited and mixed. ${link('https://freesound.org/people/nickcase/sounds/552692/', 'nickcase · market')}, ${link('https://freesound.org/people/TimBahrij/sounds/234917/', 'TimBahrij · birds and water')}, ${link('https://freesound.org/people/Alex_hears_things/sounds/352356/', 'Alex_hears_things · shore')} and ${link('https://freesound.org/people/craigsmith/sounds/483355/', 'craigsmith · timber')}.</p>
+<h3>Engine & typography</h3><p>${link('/THREE.txt', 'Three.js · MIT')} with WebGL 2 and Web Audio. Distant people and props simplified with ${link('https://github.com/zeux/meshoptimizer', 'meshoptimizer')} by Arseny Kapoulkine. Texture encoding with ${link('https://github.com/ARM-software/astc-encoder', 'Arm astcenc')}. ${link('/fonts/cinzel.txt', 'Cinzel')}, ${link('/fonts/cormorant-garamond.txt', 'Cormorant Garamond')} and ${link('/fonts/manrope.txt', 'Manrope')} under the SIL Open Font License. Your page and progress stay in this browser.</p>${back()}`
   )
 }
 export function mapPage(player) {

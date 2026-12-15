@@ -104,9 +104,22 @@ export function pigeons(scene, world) {
   flock(14, 0, 0, 0, 0, 'lake')
   const count = records.length,
     mat = new T.MeshStandardMaterial({ roughness: 0.79, vertexColors: true, side: T.DoubleSide })
-  const birds = new T.InstancedMesh(body.build(), mat, count),
-    wings = new T.InstancedMesh(feather.build(), mat, count * 2)
-  for (const m of [birds, wings]) {
+  // Keep the jointed wing stroke and individual colours when a pigeon is a few pixels tall.
+  const flight = new Batch(),
+    tip = new Batch()
+  flight.egg(0, 0.096, 0.012, 0.056, 0.058, 0.133, 0xbdbdc2, null, 9)
+  flight.egg(0, 0.174, -0.076, 0.037, 0.056, 0.045, 0x727988, null, 7)
+  flight.egg(0, 0.097, 0.155, 0.046, 0.009, 0.085, 0x6b6974, null, 6)
+  tip.egg(0.141, 0, 0.018, 0.162, 0.012, 0.078, 0xaeafbc, null, 8)
+  tip.egg(0.236, 0, 0.013, 0.084, 0.011, 0.057, 0x767983, null, 6)
+  const sets = [
+    [body, feather],
+    [flight, tip],
+  ].map(([b, f]) => [
+    new T.InstancedMesh(b.build(), mat, count),
+    new T.InstancedMesh(f.build(), mat, 2 * count),
+  ])
+  for (const m of sets.flat()) {
     m.castShadow = true
     m.receiveShadow = true
     m.frustumCulled = false
@@ -133,7 +146,8 @@ export function pigeons(scene, world) {
     frustum.setFromProjectionMatrix(
       clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
-    let k = 0
+    for (const [birds, wings] of sets) birds.count = wings.count = 0
+    const reach = 38 / Math.tan((camera.fov * PI) / 360) ** 2
     for (const p of records) {
       const { kind, phase, i } = p
       let x = p.x,
@@ -182,6 +196,8 @@ export function pigeons(scene, world) {
       bounds.center.set(x, y, z)
       const d = bounds.center.distanceToSquared(camera.position)
       if (d > 75 * 75 || (d > 16 * 16 && !frustum.intersectsSphere(bounds))) continue
+      const [birds, wings] = sets[d > reach ? 1 : 0],
+        k = birds.count++
       birds.setColorAt(k, p.tint)
       wings.setColorAt(2 * k, p.tint)
       wings.setColorAt(2 * k + 1, p.tint)
@@ -199,14 +215,14 @@ export function pigeons(scene, world) {
         wing.updateMatrix()
         wings.setMatrixAt(k * 2 + j, wing.matrix.premultiply(o.matrix))
       }
-      k++
     }
-    birds.count = k
-    wings.count = 2 * k
-    birds.visible = wings.visible = k > 0
-    if (k) {
-      birds.instanceMatrix.needsUpdate = wings.instanceMatrix.needsUpdate = true
-      birds.instanceColor.needsUpdate = wings.instanceColor.needsUpdate = true
+    for (const [birds, wings] of sets) {
+      wings.count = birds.count * 2
+      birds.visible = wings.visible = birds.count > 0
+      if (birds.count) {
+        birds.instanceMatrix.needsUpdate = wings.instanceMatrix.needsUpdate = true
+        birds.instanceColor.needsUpdate = wings.instanceColor.needsUpdate = true
+      }
     }
   }
 }

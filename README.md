@@ -31,7 +31,11 @@ The painter’s route is optional. In the market, lift the dyer’s indigo, deci
 | Mute, frame times | V, G |
 | Pause or back | Escape. Q also pauses |
 
-On touch, drag the left circle, swipe the world to look, and use the oar, brush and context buttons. A standard gamepad can move and look with the sticks. Use A to interact, B to jump or back out, X to sketch, Y for the map, right trigger to run, and Start to pause.
+Phones and tablets play in landscape. If native fullscreen or rotation lock is unavailable, a landscape frame rotates the picture, controls, map and menus together. Turn your device sideways. Tap the flip icon on the title or **Flip landscape** in settings to swap sides when the system keeps the screen upright.
+
+Drag on the left to walk, push beyond the ring to run and drag on the right to look. The eye gives a closer view while held. Spread two fingers on the view side to zoom and double tap to reset. Use the arrow buttons to jump or crouch. On the boat, steer on the left and tap the oar to pull harder. Motion look and tilt steering are available in Settings on devices that report orientation. The game remains playable with motion off.
+
+A standard gamepad can move and look with the sticks. Use A to interact, B to jump or back out, X to sketch, Y for the map, right trigger to run and Start to pause.
 
 The dyer, printer, money changer and colourist unlock indigo, a patterned border, silver rosettes and flecks of gold. In the book, move a figure directly on the page, choose its size, set the horizon and adjust the frame. Sign the page to see Zohra’s contribution and take it to the empty frame in the imperial workshop. Your finished page hangs there when you return. A signed miniature downloads as a 1320 × 1680 PNG. The last page, settings and progress stay in this browser. Download a page before starting another.
 
@@ -54,30 +58,40 @@ npm run build
 npm test
 LOW=1 npm test
 npm run activities
+npm run handheld
 npm run benchmark
-BASE=https://akbar.shibasis.dev QUICK=1 npm test
+npm run throughput
+BASE=https://akbar.shibasis.dev QUICK=1 COMPACT=1 npm test
 ```
 
 The checks use Playwright with an installed Chrome. They open a temporary port for local checks, exercise the game through the UI, verify exports and reload persistence, then repeat the core flow with touch emulation. `LOW=1` chooses the waterside cart route. `QUICK=1` skips the graphics sweep and 8K photo check. The activities check exercises the entrance, crafts, route guidance, board, flight and signed work on display. It simulates 350 board games and checks 100 paths against the static collision geometry. The benchmark pans on the approaching boat, at the pool and down the cloth lane. It captures all eleven map locations and two full-size JPEGs under `work/`. The inspection interface is enabled only on 127.0.0.1.
 
-To refresh the landscape and portrait loading frames after a camera change, run `npm run build && npm run poster && npm run build`. The loading frames are WebGL captures. The title renders live at up to 4K before switching to the selected playing resolution.
+To refresh the landscape loading frame after a camera change, run `npm run build && npm run poster && npm run build`. The loading frame is a WebGL capture. The title renders live at up to 4K before switching to the selected playing resolution.
 
-The default preset requests up to 7680 pixels on the long axis within a 33,177,600-pixel budget. Window shape, hardware limits and browser allocation determine the final drawing buffer. Data Saver starts on Auto. Auto varies resolution with frame timing. A full photo requests a separate 7680 × 4320 frame, even on a portrait display. Smaller base maps load first. Sandstone diffuse and normal maps then stream up to 8192² on the paving and 4096² on the walls and dressed stone. Select 4K or Auto when aiming for a steadier frame rate.
+### Graphics and audio
+
+The **8K** preset requests 7,680 pixels on the long edge within a 33,177,600-pixel budget. The viewport shape, GPU limits and available memory determine the final drawing buffer. Photos request 7680 × 4320 independently. **120 FPS · Adaptive** varies the resolution according to the workload and keeps the high-detail assets. Auto adjusts a smaller buffer to save power. Data Saver starts in Auto and skips the high-resolution stream.
+
+Smaller textures load first. The full set includes up to 8192 × 8192 colour and normal maps for sandstone paving, walls and dressed stone, 4K cloth and timber and higher-resolution paintings. On ASTC hardware the fifteen compressed textures with precomputed mipmaps occupy 194 MiB of GPU storage and transfer about 175 MB. The matching WebP downloads total 73 MB and would occupy about 2.58 GiB as RGBA8 mip chains. These figures exclude the base game and supplementary maps. On handhelds without ASTC the game uses smaller textures. Select **Compact textures** before starting to avoid either large set. A change made while playing applies on reload.
+
+**The First Rain at Sikri** is an original 108-second instrumental. Harp, bowed strings, flute and percussion share a start time and loop boundary, with the mix changing around the city. Adjust Music separately from the master volume.
+
+The handheld check emulates a browser without fullscreen, including two landscape directions, a small phone, simultaneous walking and looking, pinch zoom, synthetic motion input, the market decision, a board move and synchronized score playback. The throughput check disables the Chrome frame limiter and GPU vsync. It logs the actual resolution, mean FPS, frame intervals, draw calls and triangle counts. Set `MODES` to comma-separated presets and `STOPS` to map indices to isolate one case.
 
 ### Measured performance
 
-Chrome in headless mode with ANGLE Metal on an Apple M4 Pro, full textures loaded, 15 December 2026. After a 750 ms warm-up, each route samples animation frame timestamps for four seconds. The view rotates on each route and moves forward on the boat and in the market. These are short runs on one computer.
+Headless Chrome with ANGLE Metal on an Apple M4 Pro, 15 December 2026. Each test uses the high-detail textures and a 1600 × 900 CSS viewport. The camera pans at the pool and moves through the cloth market. The uncapped test records four seconds of animation frame intervals after a one-second warm-up for fixed resolution or six seconds for adaptive resolution.
 
-| Route | Browser viewport in CSS pixels | Actual drawing buffer | Mean FPS | 95th percentile frame interval |
-| --- | --- | --- | ---: | ---: |
-| Lake approach | 1600 × 900 | 7680 × 4320 | 60.0 | 16.8 ms |
-| Pool | 1600 × 900 | 7680 × 4320 | 59.8 | 16.7 ms |
-| Market | 1600 × 900 | 7680 × 4320 | 60.0 | 16.7 ms |
-| Pool | 1600 × 900 | 3840 × 2160 | 60.0 | 16.8 ms |
-| Market | 1600 × 900 | 3840 × 2160 | 60.0 | 16.7 ms |
-| Ultrawide market | 1680 × 709 | 7680 × 3241 | 60.0 | 16.8 ms |
+| Graphics | Location | Drawing buffer width | Mean FPS on retest | Median frame interval | 95th percentile |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 8K | Pool | 7680 | 55.6 | 16.8 ms | 35.9 ms |
+| 8K | Market | 7680 | 39.6 | 22.5 ms | 60.7 ms |
+| 4K | Pool | 3840 | 122.9 | 7.1 ms | 16.3 ms |
+| 4K | Market | 3840 | 107.0 | 8.2 ms | 26.7 ms |
+| Adaptive | Pool | 2944–3840 | 151.1 | 4.6 ms | 13.0 ms |
+| Adaptive | Market | 3072 | 133.9 | 6.8 ms | 15.8 ms |
 
-The viewport and drawing buffer are independent. This measures browser frame delivery during a fixed route. It does not measure the refresh rate of an external display or performance on a physical phone.
+Short runs varied with system load. An earlier run of the same routes reached 89.9 and 69.3 FPS at 8K. A separate graphics job ran throughout one release check and overlapped the end of the retest. In the fully shared run, adaptive averaged 103.3 FPS at the pool and 115.1 at the market. Some frames took longer than the 8.33 ms budget in every run. 120 FPS is a target. The actual display rate depends on the device and browser. Mobile checks used Chrome touch emulation. No physical phone or external monitor was benchmarked.
 
 ## Release
 
@@ -85,10 +99,14 @@ The viewport and drawing buffer are independent. This measures browser frame del
 
 ## Reconstruction and credits
 
-This is an interpretation of a composite day in the early 1580s. The lake, roads and distances are compressed. The chamber used for a fictional debate does not establish the location of the Ibadat Khana. The upper terrace is reached through a transition. Conversations are subtitled fiction. Music and wordless singing use Web Audio synthesis alongside field recordings.
+This is an interpretation of a composite day in the early 1580s. The lake, roads and distances are compressed. The chamber used for a fictional debate does not establish the location of the Ibadat Khana. The upper terrace is reached through a transition. Conversations are subtitled fiction. The original score, synthesized wordless singing and field recordings are mixed in Web Audio.
 
 The [Pachisi court](https://next.archnet.org/sites/6438) inspired an invented 36-space race with two counters per side. The flying display draws on [Abu’l Fazl’s account of pigeon keeping](https://persian.packhum.org/text/000702051/6). The games, flight patterns, workstations and trade routes are interpretations.
 
 The opening and game share the same architecture, skeletal animation, physical materials, light and planar reflections. The map, some relief designs and miniature figures use generated artwork. The city has 308 character roles with 72 on walking routes, including carriers with animated loads. Time and location determine who is present. Repeated base models, costumes and motion clips are visible on close inspection. Some character, geometry and motion work was adapted from [Konark](https://github.com/shibasis0801/konark). The pause menu and title screen contain the full source list, licence links, museum object records and interpretation notes. See [the credits source](src/pages.js) and [the rendering code](src/engine.js).
 
-The optional material preparation scripts `tools/assets.mjs` and `tools/props.mjs` use the separate study kit and original Poly Haven maps under `work/`. `tools/lod.mjs` regenerates the lightweight prop indices from the checked-in glTF files. `tools/relief.mjs` rebuilds the normal map for the carved bands. None of these steps are required to build or play.
+The optional material preparation scripts `tools/assets.mjs` and `tools/props.mjs` use the separate study kit and original Poly Haven maps under `work/`. `tools/lod.mjs` regenerates the lightweight prop indices from the checked-in glTF files. `tools/relief.mjs` rebuilds the normal map for the carved bands. The newer scan preparation script is `tools/surfaces.mjs`. Use `tools/blocks.mjs` with Arm astcenc 5.7.1 to encode ASTC mip levels.
+
+The character pipeline uses `python3 tools/portraits.py tools/cast-to-mpfb.csv` and `python3 tools/skin.py` to prepare facial shapes and skin detail. Rebuild the occlusion and reduced meshes with `node tools/wardrobe.mjs` after geometry changes. Use `node tools/inspection.mjs` for the fixed close-up cameras. The character models share a skeleton and twelve variations of faces and clothes. At the nearest level they contain 43,186 to 63,358 triangles each. The two distance meshes have about 9,850 and 1,800 triangles.
+
+To regenerate the score, run `python3 tools/instruments.py` and `python3 tools/music.py` with NumPy and FFmpeg installed. The skin tool also uses Pillow. These offline preparation steps require the source files or network access, and can be skipped when building or playing.

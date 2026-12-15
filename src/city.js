@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { Batch, PI, TAU, dice, col, v, clamp, sin, cos, at, grid } from './geometry.js'
 import { pigeons } from './pigeons.js'
 import { gamesCourt } from './court.js'
@@ -70,10 +71,20 @@ export function buildCity(scene, m, world) {
       band(x + sin(a) * r, y, z + cos(a) * r, i % 2 ? d : w, h, k, a)
     }
   }
+  const mouldings = new Map()
+  function cut(x, y, z, w, h, d, c, r = 0.009) {
+    const key = [w, h, d, r].join('/')
+    let g = mouldings.get(key)
+    if (!g) {
+      g = new RoundedBoxGeometry(w, h, d, 1, r)
+      mouldings.set(key, g)
+    }
+    b.slab.add(g, x, y, z, 1, 1, 1, c)
+  }
   function pad(x, y, z, w, d, h, c = tile, k = 1) {
     b.slab.box(x, y + h / 2, z, w, h, d, c)
     b.slab.box(x, y + h * 0.14, z, w + 0.13, 0.15 * h, d + 0.13, deep)
-    b.slab.box(x, y + h - 0.038, z, w + 0.15, 0.08, d + 0.15, light)
+    cut(x, y + h - 0.038, z, w + 0.15, 0.08, d + 0.15, light)
     if (h > 0.19) ring(x, y + 0.54 * h, z, w, h * 0.68, d, k)
   }
   function wall(
@@ -132,7 +143,7 @@ export function buildCity(scene, m, world) {
     if (ornate) pad(x, y, z, 0.56 * s, 0.56 * s, 0.44 * s, c, 0)
     else b.slab.box(x, y + 0.2 * s, z, 0.58 * s, 0.4 * s, 0.58 * s, c)
     const H = h - 0.83 * s
-    b.slab.box(x, y + H * 0.5 + 0.38 * s, z, 0.355 * s, H, 0.355 * s, c)
+    cut(x, y + H * 0.5 + 0.38 * s, z, 0.355 * s, H, 0.355 * s, c)
     if (ornate) {
       for (const sign of [-1, 1])
         for (const side of [-1, 1])
@@ -144,7 +155,7 @@ export function buildCity(scene, m, world) {
             0.04 * s,
             H,
             light,
-            6,
+            12,
           )
       for (let j of [0.76, h / s - 0.95]) {
         ring(x, y + j * s, z, 0.356 * s, 0.32 * s, 0.356 * s, 2)
@@ -152,8 +163,8 @@ export function buildCity(scene, m, world) {
           b.slab.box(x, y + (j + t * 0.174) * s, z, 0.413 * s, 0.046 * s, 0.413 * s, light)
       }
     }
-    b.slab.box(x, y + h - 0.52 * s, z, 0.54 * s, 0.19 * s, 0.54 * s, c)
-    b.slab.box(x, y + h - 0.335 * s, z, 0.68 * s, 0.24 * s, 0.68 * s, deep)
+    cut(x, y + h - 0.52 * s, z, 0.54 * s, 0.19 * s, 0.54 * s, c)
+    cut(x, y + h - 0.335 * s, z, 0.68 * s, 0.24 * s, 0.68 * s, deep)
     for (let j = 0; j < 4; j++) {
       if (ornate) bracket(x, y + h - 0.12 * s, z, s, (PI * j) / 2)
       else if (j < 2)
@@ -162,8 +173,10 @@ export function buildCity(scene, m, world) {
     b.slab.box(x, y + h - 0.09 * s, z, 0.85 * s, 0.21 * s, 0.85 * s, c)
   }
   function dome(x, y, z, r, c = cream) {
-    b.slab.cyl(x, y + 0.11 * r, z, r * 1.01, r, 0.23 * r, tile, 28)
-    b.slab.cyl(x, y + 0.24 * r, z, r * 1.08, r * 1.06, 0.09 * r, light, 28)
+    const near = Math.abs(x) < 59 && Math.abs(z) < 53
+    const sides = near ? 64 : 32
+    b.slab.cyl(x, y + 0.11 * r, z, r * 1.01, r, 0.23 * r, tile, sides)
+    b.slab.cyl(x, y + 0.24 * r, z, r * 1.08, r * 1.06, 0.09 * r, light, sides)
     const points = [
       [1, 0.27],
       [0.995, 0.39],
@@ -175,8 +188,8 @@ export function buildCity(scene, m, world) {
       [0, 1.18],
     ]
     const cupola = new T.LatheGeometry(
-      points.map(([a, d]) => new T.Vector2(a, d)),
-      36,
+      new T.SplineCurve(points.map(([a, d]) => new T.Vector2(a, d))).getPoints(near ? 22 : 9),
+      sides,
     )
     b.plaster.add(cupola, x, y, z, r, r, r, c, null, false, 4, 1)
     for (let i = 0; i < 14; i++) {
@@ -190,10 +203,10 @@ export function buildCity(scene, m, world) {
         0.08 * r,
         light,
         [0, -a, 0],
-        8,
+        near ? 14 : 8,
       )
     }
-    b.gold.cyl(x, y + 1.34 * r, z, 0.043 * r, 0.009 * r, 0.56 * r, gold, 8)
+    b.gold.cyl(x, y + 1.34 * r, z, 0.043 * r, 0.009 * r, 0.56 * r, gold, near ? 18 : 8)
     for (let j = 0; j < 3; j++)
       b.gold.egg(
         x,
@@ -204,7 +217,7 @@ export function buildCity(scene, m, world) {
         (0.11 - 0.025 * j) * r,
         gold,
         null,
-        12,
+        near ? 20 : 12,
       )
   }
   function kiosk(x, y, z, s = 1, c = white) {

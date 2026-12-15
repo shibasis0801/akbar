@@ -6,6 +6,7 @@ const mime = {
   '.css': 'text/css',
   '.js': 'text/javascript',
   '.gltf': 'model/gltf+json',
+  '.webmanifest': 'application/manifest+json',
   '.webp': 'image/webp',
   '.jpg': 'image/jpeg',
   '.woff2': 'font/woff2',

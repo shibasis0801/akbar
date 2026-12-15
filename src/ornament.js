@@ -5,8 +5,9 @@ import { at, grid, v, col, PI, TAU, sin, cos, dice, clamp } from './geometry.js'
 // The alpha test perforates both the panel and its shadow.
 export function tracery() {
   const c = document.createElement('canvas')
-  c.width = c.height = 512
+  c.width = c.height = 2048
   const p = c.getContext('2d')
+  p.scale(4, 4)
   p.lineJoin = 'round'
   p.strokeStyle = '#ffddbb'
   p.lineWidth = 14
@@ -18,7 +19,17 @@ export function tracery() {
       p.lineTo(x + cos(t) * rad, y + sin(t) * rad)
     }
     p.closePath()
-    p.stroke()
+    for (const [width, colour] of [
+      [14, '#985e49'],
+      [12.7, '#d49876'],
+      [10.4, '#ffe3c3'],
+      [8.5, '#e7b196'],
+      [7, '#f7cfaa'],
+    ]) {
+      p.lineWidth = width
+      p.strokeStyle = colour
+      p.stroke()
+    }
   }
   for (let i = -1; i < 3; i++)
     for (let j = -1; j < 3; j++) {

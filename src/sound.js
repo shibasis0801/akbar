@@ -4,6 +4,7 @@ const notes = [1, 9 / 8, 5 / 4, 4 / 3, 3 / 2, 5 / 3, 15 / 8, 2]
 export function score(world, options) {
   let c,
     out,
+    music,
     melody,
     pan,
     wet,
@@ -15,7 +16,38 @@ export function score(world, options) {
     encore = 0,
     pulses = [],
     last = -1,
+    conducted = -1,
+    downbeat = 0,
     sungUntil = 0
+  const stems = {}
+  async function overture() {
+    // The same seam and start time keep all parts in phase even after suspension.
+    try {
+      const files = await Promise.all(
+        ['garden', 'breeze', 'hands'].map(async (name) => {
+          const response = await fetch('/audio/' + name + '.mp3')
+          if (!response.ok) throw Error(name)
+          const samples = await c.decodeAudioData(await response.arrayBuffer())
+          return [name, samples]
+        }),
+      )
+      const duration = Math.min(108, ...files.map(([, b]) => b.duration))
+      downbeat = c.currentTime + 0.12
+      for (const [name, buffer] of files) {
+        const part = c.createBufferSource()
+        part.buffer = buffer
+        part.loop = true
+        part.loopEnd = duration
+        stems[name] = gain(music, 0)
+        part.connect(stems[name])
+        part.start(downbeat)
+      }
+      next = downbeat
+      beat = 0
+    } catch (e) {
+      console.warn('Using the acoustic sketch', e)
+    }
+  }
   const loops = {},
     bank = {},
     cache = new Map()
@@ -37,9 +69,11 @@ export function score(world, options) {
       return
     }
     out = gain(c.destination, 0)
+    music = gain(out, 0)
+    overture()
     setVolume()
     pan = c.createStereoPanner()
-    pan.connect(out)
+    pan.connect(music)
     melody = gain(pan, 0.46)
     const echo = c.createConvolver(),
       ir = c.createBuffer(2, Math.floor(c.sampleRate * 1.81), c.sampleRate)
@@ -48,7 +82,7 @@ export function score(world, options) {
       for (let j = 0; j < a.length; j++) a[j] = (Math.random() - 0.5) * Math.pow(1 - j / a.length, 3.4)
     }
     echo.buffer = ir
-    wet = gain(out, 0.32)
+    wet = gain(music, 0.32)
     echo.connect(wet)
     melody.connect(echo)
     noise = c.createBuffer(1, Math.round(c.sampleRate * 0.25), c.sampleRate)
@@ -71,6 +105,7 @@ export function score(world, options) {
     }
   }
   function setVolume() {
+    if (c) music.gain.setTargetAtTime(options.music ?? 0.82, c.currentTime, 0.112)
     if (c) out.gain.setTargetAtTime(options.mute ? 0 : options.volume * 0.67, c.currentTime, 0.086)
   }
   function string(freq, g, when = 0, to = melody, life = 3.3) {
@@ -254,7 +289,24 @@ export function score(world, options) {
       dark = world.hour > 0.9
     world.singing = t < sungUntil
     if (!pulses.length || t - pulses.at(-1) > 1) world.pulses = 0
+    const ensemble = !!stems.garden
+    if (ensemble && t - conducted > 0.085) {
+      conducted = t
+      const market = limit(1 - Math.hypot(p.x, p.z - 37) / 23)
+      const singer = limit(1 - d / 17)
+      const stroke = limit((p.z - 43) / 15)
+      const respond = encore > t
+      const hush = (dark ? 0.73 : 1) * (p.x < -34 ? 0.56 : 1) * (world.match || world.job ? 0.69 : 1)
+      const swell = (part, v) => stems[part].gain.setTargetAtTime(v * hush, t, 0.74)
+      swell('garden', 0.89 + 0.16 * stroke + 0.09 * singer)
+      swell(
+        'breeze',
+        (0.74 + 0.31 * stroke + 0.22 * singer + 0.14 * Number(sunset)) * (respond ? 0.5 : 1),
+      )
+      swell('hands', 0.46 + 0.72 * market + 0.36 * singer + 0.36 * Number(respond))
+    }
     const volume =
+      (ensemble ? (encore > t ? 0.46 : 0.17) * limit(1 - d / 14) : 1) *
       (p.x < -34 ? 0.17 : 1) *
       (0.175 + 0.64 / (1 + (d / (sunset ? 15 : 7)) ** 1.67)) *
       (dark ? 0.61 : 1)
@@ -278,6 +330,24 @@ export function score(world, options) {
         foot = 0
         foley('step')
       }
+    }
+    if (ensemble) {
+      // A quieter answer from the player beside the pool, in time with the six-beat phrase.
+      const eighth = 0.375
+      const step = Math.max(0, Math.ceil((t - downbeat) / eighth))
+      if (beat < step - 1 || beat > step + 2) beat = step
+      while (downbeat + beat * eighth < t + 0.12) {
+        const wait = Math.max(0, downbeat + beat * eighth - t),
+          i = beat % 24
+        if (d < 14 && (encore > t || sunset)) {
+          if (i === 0 || i === 12) sing(138.59, 146.83, wait, 2.04)
+          if (i === 6 || i === 18) sing(196, 220, wait, 1.42)
+          if (encore > t && i % 3 === 0)
+            string([293.66, 440, 587.33, 659.26, 587.33, 440, 329.63, 293.66][i / 3], 0.29, wait)
+        }
+        beat++
+      }
+      return
     }
     if (last !== sunset) {
       last = sunset

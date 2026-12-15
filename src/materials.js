@@ -12,12 +12,19 @@ const maps = {
   carve: 'carving',
   carveN: 'relief',
   wood: 'wood',
+  woodN: 'timber-n-lite',
+  plasterN: 'stucco-n-lite',
+  wallD: 'wall-depth-lite',
+  slabD: 'slab-depth-lite',
+  paveD: 'pave-depth-lite',
+  facePaint: 'face-paint',
+  faceN: 'face-detail',
   tree: 'tree',
   plaster: 'plaster',
   print: '/art/print.webp',
   carpet: '/art/carpet.webp',
   linen: 'linen',
-  linenform: 'weave',
+  linenN: 'muslin-n-lite',
   weave: 'weave',
   sky: '/media/sky.jpg',
   faces: '/media/faces.jpg',
@@ -42,7 +49,7 @@ export async function resources(renderer, report) {
   async function get(url, k) {
     const t = await loader.loadAsync(url[0] === '/' ? url : '/media/' + url + '.webp')
     t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
-    if (!k.endsWith('N') && !['weave', 'linenform'].includes(k)) t.colorSpace = T.SRGBColorSpace
+    if (!k.endsWith('N') && !k.endsWith('D') && k !== 'weave') t.colorSpace = T.SRGBColorSpace
     t.wrapS = t.wrapT = T.RepeatWrapping
     return t
   }
@@ -111,6 +118,31 @@ export async function resources(renderer, report) {
     }
     return m
   }
+  // Sandstone scans carry occlusion, microsurface roughness and height together.
+  function stone(m, key) {
+    m.customProgramCacheKey = () => 'stone-' + key
+    m.onBeforeCompile = (s) => {
+      s.uniforms.relief = { value: tex[key + 'D'] }
+      s.fragmentShader =
+        'uniform sampler2D relief;\n' +
+        s.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            `
+        #include <map_fragment>
+        vec3 strata=texture2D(relief,vMapUv).rgb;
+        float sheltered=1.-strata.r;
+        diffuseColor.rgb*=(1.-.53*sheltered)*mix(vec3(.89,.86,.84),vec3(1.08,1.09,1.1),strata.b);`,
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `
+        #include <roughnessmap_fragment>
+        roughnessFactor=clamp(.22+.69*strata.g+.09*sheltered,.4,.95);`,
+          )
+    }
+    return m
+  }
   for (const key of [
     'slab',
     'wall',
@@ -136,7 +168,9 @@ export async function resources(renderer, report) {
     if (tex[key + 'N']) {
       opts.normalMap = tex[key + 'N']
       opts.normalScale = new T.Vector2().setScalar(
-        { carve: 1.16, pave: 0.75, slab: 0.46, wall: 0.59 }[key],
+        { carve: 1.16, pave: 0.87, slab: 0.72, wall: 0.72, wood: 0.74, plaster: 0.58, linen: 0.67 }[
+          key
+        ],
       )
     }
     if (key === 'jali') opts.alphaTest = 0.34
@@ -146,19 +180,37 @@ export async function resources(renderer, report) {
       opts.roughness = 0.29
       opts.envMap = tex.sky
     }
-    mat[key] = bounced(new T.MeshStandardMaterial(opts))
+    const material = new T.MeshStandardMaterial(opts)
+    mat[key] = bounced(tex[key + 'D'] ? stone(material, key) : material)
     mat[key].shadowSide = T.DoubleSide
   }
   tex.sky.mapping = T.EquirectangularReflectionMapping
-  const gltf = new GLTFLoader()
+  const manager = new T.LoadingManager()
+  if (!navigator.connection?.saveData)
+    manager.setURLModifier((url) =>
+      url.replace(/\/props\/(brass|fruit|wicker|bowl)([012])\.webp$/, '/media/$1-$2.webp'),
+    )
+  const gltf = new GLTFLoader(manager)
+  const propFrustum = new T.Frustum(),
+    clip = new T.Matrix4(),
+    probe = new T.Sphere()
   const propGroups = [],
     sample = v()
   function prepare(camera) {
+    propFrustum.setFromProjectionMatrix(
+      clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    )
+    const magnification = Math.min(14, 0.415 / Math.tan((camera.fov * Math.PI) / 360) ** 2)
     for (const { pair, transforms, group, reach } of propGroups) {
       pair[0].count = pair[1].count = 0
       for (const transform of transforms) {
         sample.setFromMatrixPosition(transform).applyMatrix4(group.matrixWorld)
-        const obj = pair[sample.distanceToSquared(camera.position) < reach ? 0 : 1]
+        probe.center.copy(sample)
+        probe.radius = 0.79
+        const dist = sample.distanceToSquared(camera.position)
+        const show = propFrustum.intersectsSphere(probe)
+        if (!show && dist > 56) continue
+        const obj = pair[show && dist < reach * magnification ? 0 : 1]
         obj.setMatrixAt(obj.count++, transform)
       }
       for (const obj of pair) {
@@ -213,33 +265,109 @@ export async function resources(renderer, report) {
             group.add(inst)
             return inst
           })
-          propGroups.push({ group, transforms, pair, reach: key === 'fruit' ? 21 : 58 })
+          propGroups.push({ group, transforms, pair, reach: key === 'fruit' ? 14 : 35 })
         }
       } catch (e) {
         console.warn('Object unavailable', key, e)
       }
     }
   }
-  async function high(ready) {
-    const compact = renderer.capabilities.maxTextureSize < 8192 || navigator.connection?.saveData
-    if (compact) return
+  // Each gzip stream contains one texture, already flipped with a complete mip chain.
+  // Validate each block span before handing it to WebGL.
+  async function blocks(file, k) {
+    const r = await fetch('/media/blocks/' + file + '.bin')
+    if (!r.ok) throw Error('Could not stream ' + file)
+    const bytes = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+    const header = new DataView(bytes)
+    const width = header.getUint16(0, true),
+      height = header.getUint16(2, true),
+      side = header.getUint8(4)
+    if (!width || !height || ![6, 8].includes(side) || !!header.getUint8(5) !== k.endsWith('N'))
+      throw Error('Invalid texture header')
+    const mips = []
+    let w = width,
+      h = height,
+      offset = 8
+    for (;;) {
+      const size = 16 * Math.ceil(w / side) * Math.ceil(h / side)
+      mips.push({ width: w, height: h, data: new Uint8Array(bytes, offset, size) })
+      offset += size
+      if (w === 1 && h === 1) break
+      w = Math.max(1, w >> 1)
+      h = Math.max(1, h >> 1)
+    }
+    if (offset !== bytes.byteLength) throw Error('Invalid texture length')
+    const format = side === 8 ? T.RGBA_ASTC_8x8_Format : T.RGBA_ASTC_6x6_Format
+    const t = new T.CompressedTexture(mips, width, height, format)
+    t.colorSpace = tex[k].colorSpace
+    t.anisotropy = tex[k].anisotropy
+    t.wrapS = t.wrapT = T.RepeatWrapping
+    return t
+  }
+  async function high(ready, lightweight) {
+    if (navigator.connection?.saveData) return
+    const limit = renderer.capabilities.maxTextureSize
+    const mobile = document.documentElement.classList.contains('handheld')
+    const astc =
+      !lightweight &&
+      limit >= 8192 &&
+      typeof DecompressionStream !== 'undefined' &&
+      renderer.extensions.has('WEBGL_compressed_texture_astc')
+    const compact = lightweight || (!astc && (mobile || navigator.deviceMemory <= 4))
+    const queue = compact
+      ? [
+          ['linen', 'muslin-lite'],
+          ['wood', 'timber-lite'],
+          ['slab', 'slab'],
+          ['wall', 'wall'],
+        ]
+      : [
+          ['linen', 'muslin'],
+          ['linenN', 'muslin-n'],
+          ['wood', 'timber'],
+          ['woodN', 'timber-n'],
+          ['paveD', 'pave-depth'],
+          ['slabD', 'slab-depth'],
+          ['wallD', 'wall-depth'],
+          ['slab', limit >= 8192 ? 'slab-8' : 'slab'],
+          ['slabN', limit >= 8192 ? 'slab-8-n' : 'slab-n'],
+          ...(limit >= 8192
+            ? [
+                ['pave', 'pave'],
+                ['paveN', 'pave-n'],
+              ]
+            : []),
+          ['wall', limit >= 8192 ? 'wall-8' : 'wall'],
+          ['wallN', limit >= 8192 ? 'wall-8-n' : 'wall-n'],
+          ['plaster', 'stucco'],
+          ['plasterN', 'stucco-n'],
+          ...['carpet', 'babur', 'audience', 'building', 'debate'].map((k) => [k, k + '-study']),
+        ]
     let complete = true
-    for (const key of ['slab', 'pave', 'wall']) {
-      for (const n of ['', 'N']) {
-        try {
-          const k = key + n,
-            t = await get(maps[k].replace('_sm', ''), k),
-            old = tex[k]
-          mat[key][n ? 'normalMap' : 'map'] = tex[k] = t
-          old.dispose()
-          await new Promise((r) => setTimeout(r, 130))
-        } catch (e) {
-          complete = false
-          console.warn('Using base texture', e)
-        }
+    for (const [key, file] of queue) {
+      try {
+        const gpu = astc && !file.endsWith('depth') && !file.startsWith('stucco')
+        const t = gpu
+          ? await blocks(file, key).catch((e) => {
+              if (mobile || navigator.deviceMemory <= 4) throw e
+              return get(file, key)
+            })
+          : await get(file, key)
+        if (Math.max(t.image.width, t.image.height) > limit) continue
+        // Keep object identity for the rigged clothes, awnings and map uniforms.
+        const target = tex[key]
+        target.dispose()
+        target.copy(t)
+        target.isCompressedTexture = !!t.isCompressedTexture
+        target.needsUpdate = true
+        renderer.initTexture(target)
+        await new Promise((resolve) => setTimeout(resolve, 55))
+      } catch (e) {
+        complete = false
+        console.warn('Using base texture', key, e)
       }
     }
-    if (complete) ready()
+    if (complete) ready(compact ? 'Compact textures' : astc ? 'GPU textures' : 'Full textures')
   }
   return { tex, mat, shade, bounced, high, details, prepare }
 }

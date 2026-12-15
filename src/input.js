@@ -1,3 +1,4 @@
+import { motion } from './sensors.js'
 const bound = (x, y) => Math.min(y, Math.max(x, -y))
 export function controls(canvas, world, options, api) {
   const $ = (id) => document.getElementById(id),
@@ -14,13 +15,34 @@ export function controls(canvas, world, options, api) {
     keys = [],
     fast = false,
     locked = false,
-    ignoreEscape = 0
+    ignoreEscape = 0,
+    focusFinger = null,
+    origin = null,
+    sprinting = false
+  const sensors = motion({
+    options,
+    look: (dx, dy) => {
+      if (api.playing()) look(dx, -dy, 1)
+    },
+  })
+  let pinch = null,
+    tap = null,
+    previous = null
+  const buzz = () => navigator.vibrate?.(8)
+  function rest() {
+    left = origin = null
+    a = b = 0
+    joy.style.left = joy.style.top = joy.style.bottom = knob.style.transform = ''
+    joy.classList.remove('held', 'fast')
+    sprinting = false
+  }
   const reset = () => {
     held.clear()
     world.focus = 1
-    right = left = null
-    a = b = 0
-    knob.style.transform = ''
+    pinch = tap = previous = null
+    right = focusFinger = null
+    rest()
+    $('focus').classList.remove('selected')
   }
   const actions = {
     KeyL: 'camera',
@@ -103,6 +125,25 @@ export function controls(canvas, world, options, api) {
   })
   canvas.addEventListener('pointerdown', (e) => {
     if (!api.playing()) return
+    if (e.pointerType === 'touch' && right !== null && !pinch && e.clientX >= innerWidth * 0.45) {
+      canvas.setPointerCapture(e.pointerId)
+      const x = e.clientX,
+        y = e.clientY
+      pinch = {
+        id: e.pointerId,
+        x,
+        y,
+        length: Math.max(12, Math.hypot(x - dx, y - dy)),
+        zoom: world.photo ? world.zoom : world.focus || 1,
+      }
+      tap = previous = null
+      return
+    }
+    if (e.pointerType !== 'mouse' && e.clientX < innerWidth * 0.45) {
+      startStick(e, true)
+      return
+    }
+    if (right !== null) return
     if (e.button === 2) {
       world.focus = world.focusLevel || 2.1
       return
@@ -114,11 +155,29 @@ export function controls(canvas, world, options, api) {
     right = e.pointerId
     dx = e.clientX
     dy = e.clientY
+    if (e.pointerType === 'touch') tap = { x: dx, y: dy, at: e.timeStamp }
     canvas.setPointerCapture(right)
     if (e.pointerType === 'mouse' && e.button === 0) lock()
   })
   canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== right || locked || !api.playing()) return
+    if (locked || !api.playing()) return
+    if (pinch && (e.pointerId === pinch.id || e.pointerId === right)) {
+      if (e.pointerId === right) {
+        dx = e.clientX
+        dy = e.clientY
+      } else {
+        pinch.x = e.clientX
+        pinch.y = e.clientY
+      }
+      const next = (pinch.zoom * Math.hypot(dx - pinch.x, dy - pinch.y)) / pinch.length
+      if (world.photo) {
+        world.zoom = Math.max(0.78, Math.min(5, next))
+        api.photoUI()
+      } else world.focus = Math.max(1, Math.min(5, next))
+      return
+    }
+    if (e.pointerId !== right) return
+    if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 9) tap = null
     look(e.clientX - dx, e.clientY - dy, e.pointerType === 'mouse' ? 0.0027 : 0.0047)
     dx = e.clientX
     dy = e.clientY
@@ -133,38 +192,125 @@ export function controls(canvas, world, options, api) {
     },
     { passive: false },
   )
-  function move(e) {
-    const r = joy.getBoundingClientRect()
-    const x = (e.clientX - r.x - r.width / 2) / (0.38 * r.width),
-      y = (e.clientY - r.y - r.height / 2) / (0.38 * r.height)
-    const mag = Math.max(1, Math.hypot(x, y))
-    a = x / mag
-    b = -y / mag
-    knob.style.transform = 'translate(' + a * 78 + '%,' + -b * 78 + '%)'
+  // Like Konark, follow the left thumb beyond its reach, leaving the other free to look.
+  function seat() {
+    const half = joy.offsetWidth / 2
+    joy.style.left = origin.x - half + 'px'
+    joy.style.top = origin.y - half + 'px'
+    joy.style.bottom = 'auto'
   }
-  joy.onpointerdown = (e) => {
+  function move(e) {
+    if (e.pointerId !== left) return
+    const r = joy.offsetWidth * 0.3
+    if (!r) return
+    let x = e.clientX - origin.x,
+      y = e.clientY - origin.y
+    let d = Math.hypot(x, y)
+    if (d > r * 1.9) {
+      const k = 1 - (r * 1.9) / d
+      origin.x += x * k
+      origin.y += y * k
+      x *= 1 - k
+      y *= 1 - k
+      d = r * 1.9
+      seat()
+    }
+    a = d < r * 0.2 ? 0 : x / Math.max(d, r)
+    b = d < r * 0.2 ? 0 : -y / Math.max(d, r)
+    const running = d > r * 1.32 && (world.photo || world.player.z <= 51)
+    if (running !== sprinting) {
+      sprinting = running
+      joy.classList.toggle('fast', running)
+      if (running) buzz()
+    }
+    knob.style.transform = 'translate(' + a * r + 'px,' + -b * r + 'px)'
+  }
+  function startStick(e, floating) {
+    if (left !== null || !api.playing() || !joy.offsetWidth) return
+    e.currentTarget.setPointerCapture(e.pointerId)
     left = e.pointerId
-    joy.setPointerCapture(left)
+    const box = joy.getBoundingClientRect()
+    origin = floating
+      ? { x: e.clientX, y: e.clientY }
+      : { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+    if (floating) seat()
+    joy.classList.add('held')
     move(e)
   }
-  joy.onpointermove = (e) => {
-    if (e.pointerId === left) move(e)
+  joy.onpointerdown = (e) => startStick(e, false)
+  joy.onpointermove = move
+  canvas.addEventListener('pointermove', move)
+  $('focus').onpointerdown = (e) => {
+    if (focusFinger !== null) return
+    focusFinger = e.pointerId
+    e.currentTarget.setPointerCapture(focusFinger)
+    e.currentTarget.classList.add('selected')
+    world.focus = world.focusLevel || 2.1
   }
-  const lift = (e) => {
-    if (e.button === 2 || !e.buttons) world.focus = 1
-    if (e.pointerId === left) {
-      left = null
-      a = b = 0
-      knob.style.transform = ''
+  for (const action of ['jump', 'crouch']) {
+    const control = $('mobile').querySelector('[data-action=' + action + ']')
+    let lastTouch = -Infinity
+    // Older WebKit versions synthesize a mouse click after a touch.
+    control.onclick = (e) => {
+      if (e.detail && performance.now() - lastTouch < 650) e.stopPropagation()
     }
-    if (e.pointerId === right) right = null
+    control.onpointerdown = (e) => {
+      if (e.pointerType !== 'touch') return
+      e.preventDefault()
+      lastTouch = performance.now()
+      buzz()
+      api.act(action)
+    }
   }
-  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, lift)
+  $('mobile').oncontextmenu = (e) => e.preventDefault()
+  const lift = (e) => {
+    if (e.pointerId === focusFinger) {
+      focusFinger = null
+      $('focus').classList.remove('selected')
+      world.focus = 1
+    }
+    if (e.pointerType === 'mouse' && (!e.buttons || e.button === 2)) world.focus = 1
+    if (e.pointerId === left) rest()
+    if (pinch && (e.pointerId === pinch.id || e.pointerId === right)) {
+      if (e.pointerId === right) {
+        right = pinch.id
+        dx = pinch.x
+        dy = pinch.y
+      }
+      pinch = null
+      return
+    }
+    if (e.pointerId === right) {
+      if (e.type === 'pointerup' && tap && e.timeStamp - tap.at < 260) {
+        if (
+          previous &&
+          tap.at - previous.at < 345 &&
+          Math.hypot(previous.x - tap.x, previous.y - tap.y) < 35
+        ) {
+          world.player.pitch = 0
+          world.focus = 1
+          if (world.photo) {
+            world.zoom = 1
+            api.photoUI()
+          }
+          previous = null
+        } else previous = tap
+      }
+      tap = null
+      right = null
+    }
+  }
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    document.addEventListener(type, lift)
+  window.addEventListener('resize', reset)
+  document.documentElement.addEventListener('stagechange', reset)
   window.addEventListener('blur', () => {
     reset()
     if (api.playing()) api.act('pause')
   })
   function read(dt) {
+    sensors.steering = api.playing() && world.player.z > 51 && !world.photo
+    sensors.looking = api.playing() && !(sensors.steering && sensors.steer) && !pinch
     let pad
     try {
       pad = Array.from(navigator.getGamepads?.() || []).find((p) => p?.connected)
@@ -217,7 +363,7 @@ export function controls(canvas, world, options, api) {
     if (api.playing())
       look(down('ArrowRight') - down('ArrowLeft'), down('ArrowDown') - down('ArrowUp'), 1.68 * dt)
     return {
-      x: down('KeyD') - down('KeyA') + a + ax,
+      x: down('KeyD') - down('KeyA') + a + ax + (sensors.steering && left === null ? sensors.tilt : 0),
       z: down('KeyW') - down('KeyS') + b + ay,
       up:
         down('Space') -
@@ -225,7 +371,7 @@ export function controls(canvas, world, options, api) {
         (pad && api.playing()
           ? Number(pad.buttons[7]?.pressed || 0) - Number(pad.buttons[6]?.pressed || 0)
           : 0),
-      run: run || fast || down('ShiftLeft') || down('ShiftRight'),
+      run: run || sprinting || fast || down('ShiftLeft') || down('ShiftRight'),
     }
   }
   function axis(n) {
@@ -233,6 +379,7 @@ export function controls(canvas, world, options, api) {
   }
   return {
     read,
+    sensors,
     reset,
     lock,
     toggleRun() {

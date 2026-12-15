@@ -164,7 +164,7 @@ try {
   await click('settings')
   await page.locator('[data-key=stats]').check()
   if (!process.env.QUICK) {
-    for (let mode of ['1920', '3840', '7680', 'auto']) {
+    for (let mode of ['1920', '3840', '7680', 'speed', 'auto']) {
       await page.selectOption('[data-key=quality]', mode)
       await click('back')
       await click('resume')
@@ -206,23 +206,29 @@ try {
   await wait(600)
   assert.equal(await page.locator('h2').innerText(), 'Your first credit')
   await page.close()
-  const phone = await browser.newPage({
+  const device = await browser.newPage({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
     deviceScaleFactor: 1,
   })
-  phone.on('pageerror', (e) => {
+  device.on('pageerror', (e) => {
     errors.push(e.message)
     console.log(e.stack)
   })
-  await phone.goto(url)
+  await device.goto(url)
+  const phone = await (await device.waitForSelector('#stage')).contentFrame()
+  await phone.waitForFunction(() => innerWidth > innerHeight)
   await phone.waitForTimeout(450)
-  const phoneShot = async (tag) => phone.screenshot({ path: 'work/' + tag + '.jpg', quality: 87 })
+  const phoneShot = async (tag) => device.screenshot({ path: 'work/' + tag + '.jpg', quality: 87 })
   await phoneShot('phone')
   await phone.locator('[data-action=settings]').tap()
   assert.equal(await phone.locator('[data-key=quality]').inputValue(), '7680')
-  if (process.env.LIGHT) await phone.selectOption('[data-key=quality]', 'auto')
+  if (process.env.LIGHT) {
+    for (let i = 0; i < 4; i++) await phone.locator('.stepOption').first().tap()
+    assert.equal(await phone.locator('[data-key=quality]').inputValue(), 'auto')
+  }
+  if (process.env.COMPACT) await phone.locator('[data-key=compact]').check()
   await phone.locator('[data-action=back]').tap()
   await phone.locator('#begin').tap()
   await phone.locator('#hud').waitFor({ state: 'visible', timeout: 50000 })
@@ -241,13 +247,21 @@ try {
   await phone.locator('button[data-action=travel-4]').tap()
   await phone.waitForTimeout(550)
   await phoneShot('phonePool')
+  if (process.env.COMPACT) {
+    const stream = await phone.evaluate(() =>
+      performance.getEntriesByType('resource').map((r) => r.name),
+    )
+    assert.ok(stream.every((path) => !path.includes('/media/blocks/')))
+    assert.ok(stream.some((path) => path.endsWith('/media/muslin-lite.webp')))
+    console.log('Compact stream selected')
+  }
   await phone.locator('#mobile [data-action=sketch]').tap()
   await phone.waitForFunction(() => document.querySelector('#folio')?.height === 1680)
   await phone.waitForTimeout(390)
   await phoneShot('phoneBook')
   await phone.locator('[data-action=sign]').tap()
   await phone.waitForSelector('[data-action=saveArt]')
-  await phone.close()
+  await device.close()
   assert.deepEqual(errors, [])
   console.log('Playthrough and touch checks passed')
 } finally {

@@ -4,6 +4,7 @@ import { commission, lead, jobs, pulse, perform } from './commission.js'
 import { cross } from './lake.js'
 import { views, shot, fly } from './camera.js'
 import { controls } from './input.js'
+import { motionDefault } from './sensors.js'
 import { score } from './sound.js'
 import { places, times, area, encounter, hourName, readings } from './story.js'
 import { paintings, compose, study, saveImage } from './folio.js'
@@ -22,8 +23,31 @@ import {
 } from './pages.js'
 const $ = (id) => document.getElementById(id),
   canvas = $('game')
+let stage
+try {
+  stage = parent.sikriShell
+} catch {}
 const touch =
-  matchMedia('(pointer:coarse)').matches || (navigator.maxTouchPoints > 0 && innerWidth < 1024)
+  !!stage ||
+  matchMedia('(pointer:coarse)').matches ||
+  (navigator.maxTouchPoints > 0 && innerWidth < 1024)
+if (touch) {
+  for (const kind of ['gesturestart', 'gesturechange', 'contextmenu'])
+    document.addEventListener(
+      kind,
+      (e) => {
+        if (e.target.closest?.('#game,#hud')) e.preventDefault()
+      },
+      { passive: false },
+    )
+  document.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.cancelable && e.target.closest?.('#game,#joystick')) e.preventDefault()
+    },
+    { capture: true, passive: false },
+  )
+}
 const load = (key, defaultValue) => {
   try {
     return JSON.parse(localStorage.getItem('sikri.' + key)) ?? defaultValue
@@ -42,12 +66,16 @@ const store = (key, x) => {
 const saved = load('journey', null)
 const options = {
   quality: navigator.connection?.saveData ? 'auto' : '7680',
+  compact: false,
   sensitivity: 1,
   volume: 0.78,
+  music: 0.82,
   mute: false,
   captions: true,
   guide: true,
   motion: true,
+  motionLook: motionDefault,
+  tiltSteer: motionDefault,
   stats: false,
   ...load('settings', {}),
 }
@@ -124,6 +152,7 @@ const overlay = $('overlay'),
 const playing = () => mode === 'playing'
 const controller = controls(canvas, world, options, {
   act,
+  photoUI,
   playing,
   front: () => !menu && mode === 'title',
 })
@@ -214,6 +243,20 @@ canvas.addEventListener('webglcontextlost', (e) => {
       '</div>',
   )
 })
+let awake
+async function wake() {
+  if (!touch || !navigator.wakeLock || awake || document.hidden) return
+  try {
+    awake = await navigator.wakeLock.request('screen')
+    awake.addEventListener(
+      'release',
+      () => {
+        awake = null
+      },
+      { once: true },
+    )
+  } catch {}
+}
 function resume(lock = true) {
   close()
   mode = 'playing'
@@ -224,12 +267,15 @@ function resume(lock = true) {
     game.size()
     game.draw(now, 0, true)
   }
+  wake()
   if (lock) controller.lock()
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
 async function begin(entry = 'begin') {
   if (mode !== 'title' || menu) return
   mode = 'loading'
+  if (stage && !parent.document.fullscreenElement) stage.immerse()
+  if (touch) controller.sensors.sync()
   document.querySelector('.start').hidden = true
   progress.hidden = false
   audio.open()
@@ -275,12 +321,7 @@ async function begin(entry = 'begin') {
       if (entry === 'camera') {
         startFlight()
         Object.assign(player, preview)
-        world.zoom = (innerWidth > innerHeight ? 63 : 75) / preview.fov
-        if (innerWidth < innerHeight) {
-          player.yaw = preview.portrait[0]
-          player.pitch = preview.portrait[1]
-          world.zoom = 75 / preview.portrait[2]
-        }
+        world.zoom = 63 / preview.fov
       }
     }
     if (options.quality === '7680' && game.max < 7680)
@@ -308,6 +349,7 @@ async function begin(entry = 'begin') {
 }
 function panel(name, html, kind = '', returnTo = '') {
   if (playing()) {
+    awake?.release().catch(() => {})
     controller.reset()
     vx = vz = 0
     persist()
@@ -322,6 +364,31 @@ function panel(name, html, kind = '', returnTo = '') {
   $('shade').hidden = kind === 'choice'
   hud.hidden = true
   overlay.innerHTML = '<div class="sheet ' + kind + '">' + html + '</div>'
+  if (touch)
+    for (const list of overlay.querySelectorAll('select')) {
+      // Native pop-ups ignore the rotated iframe. Keep choices in the game.
+      const step = document.createElement('button')
+      step.type = 'button'
+      step.className = 'stepOption'
+      const show = () => {
+        step.textContent = list.selectedOptions[0]?.textContent || ''
+        step.setAttribute(
+          'aria-label',
+          list.parentElement.firstChild.textContent + ' · ' + step.textContent,
+        )
+      }
+      step.onclick = (e) => {
+        e.preventDefault()
+        const choices = Array.from(list.options).filter((o) => !o.disabled && !o.hidden)
+        if (!choices.length) return
+        list.value = choices[(choices.indexOf(list.selectedOptions[0]) + 1) % choices.length].value
+        list.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      list.addEventListener('input', show)
+      list.hidden = true
+      list.after(step)
+      show()
+    }
   overlay.scrollTop = 0
   if (!['craft', 'tie', 'weigh', 'pachisi'].includes(name)) audio.suspend()
 }
@@ -751,6 +818,12 @@ function prompt() {
     $('hint').innerHTML = label ? '<button data-action="act"><kbd>E</kbd>' + label + '</button>' : ''
   }
   $('flock').hidden = !world.terrace || !dialog.hidden
+  if (touch) {
+    hud.classList.toggle('rowing', player.z > 51 && !world.photo)
+    const crouch = $('mobile').querySelector('[data-action=crouch]')
+    if (crouch.getAttribute('aria-pressed') !== String(low))
+      crouch.setAttribute('aria-pressed', String(low))
+  }
   if (touch && $('run').dataset.boat !== String(player.z > 51)) {
     $('run').dataset.boat = String(player.z > 51)
     $('run').innerHTML = icon(player.z > 51 ? 'oar' : 'sprint')
@@ -1018,6 +1091,7 @@ function act(which) {
   if (!started && ['begin', 'explore', 'camera', 'sail'].includes(which)) return begin(which)
   if (which === 'autoRetry') {
     options.quality = 'auto'
+    options.compact = true
     store('settings', options)
     location.reload()
     return
@@ -1060,7 +1134,19 @@ function act(which) {
     audio.setVolume()
     return
   }
+  if (which === 'flip') {
+    stage?.flip()
+    return
+  }
   if (which === 'fullscreen') {
+    if (stage) {
+      if (parent.document.fullscreenElement) parent.document.exitFullscreen().catch(() => {})
+      else
+        stage.immerse().then((ok) => {
+          if (!ok) toast('Fullscreen is unavailable here.')
+        })
+      return
+    }
     const req = document.fullscreenElement
       ? document.exitFullscreen()
       : document.documentElement.requestFullscreen?.()
@@ -1228,7 +1314,12 @@ function act(which) {
 }
 document.addEventListener('click', (e) => {
   const node = e.target.closest('[data-action]')
-  if (node && !node.disabled) act(node.dataset.action)
+  if (
+    node &&
+    !node.disabled &&
+    !(e.pointerType === 'touch' && ['jump', 'crouch'].includes(node.dataset.action))
+  )
+    act(node.dataset.action)
 })
 document.addEventListener('input', (e) => {
   const k = e.target.dataset.key
@@ -1241,6 +1332,16 @@ document.addEventListener('input', (e) => {
     return
   }
   options[k] = typeof options[k] === 'number' ? Number(value) : value
+  if (k === 'motionLook' || k === 'tiltSteer')
+    controller.sensors.sync().then((ok) => {
+      if (!ok) {
+        options.tiltSteer = options.motionLook = false
+        store('settings', options)
+        for (const control of overlay.querySelectorAll('[data-key=motionLook],[data-key=tiltSteer]'))
+          control.checked = false
+        toast('Motion unavailable. Use your thumbs to steer and look.')
+      }
+    })
   if (k === 'quality' && game) {
     game.size(!started && options.quality === '7680' ? '3840' : options.quality)
     game.draw(now, 0, true)
@@ -1415,7 +1516,7 @@ function frame(ms) {
         ' × ' +
         canvas.height +
         '   ' +
-        (world.high ? 'Full textures' : 'Base textures')
+        (world.textures || 'Base textures')
       : ''
     if (times.length >= 8) game.adjust(fps)
     frames = []

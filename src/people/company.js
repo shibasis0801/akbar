@@ -1,26 +1,13 @@
 import * as T from 'three'
-import { Batch, v, dice, PI, TAU, sin, cos, clamp } from '../geometry.js'
-import { citizen, rigged, portrait, simplify } from './cast.js'
+import { v, dice, PI, TAU, sin, cos, clamp } from '../geometry.js'
+import { costume, tailors, portrait } from './cast.js'
+import wardrobe from './wardrobe.bin'
 import { addTrade, trade } from './trade.js'
 import { shadow, pose, clips, jointAt, bone } from './rig.js'
 import { expressions, expressive, eyeContact } from './expression.js'
 
 const fract = (x) => x - Math.floor(x)
 export function company(scene, m, world, time) {
-  const tailors = [
-    ['court', 0x397779],
-    ['', 0xf8deb1],
-    ['woman', 0xa43224],
-    ['', 0xb94228],
-    ['', 0x235980],
-    ['court', 0xe79c37],
-    ['elder', 0xe9dcc2],
-    ['emperor', 0xffe3a7],
-    ['friar', 0x302b29],
-    ['woman', 0x275452],
-    ['', 0xbb8164],
-    ['court', 0x9a3a21],
-  ]
   const r = dice(631),
     actors = [],
     all = {},
@@ -167,12 +154,40 @@ export function company(scene, m, world, time) {
     mat.customProgramCacheKey = () => (near ? 'portrait-near' : 'portrait-far')
     return m.bounced(mat)
   })
+  // Reduced meshes keep the full model's UVs, skin weights and split normals.
+  const packed = new DataView(wardrobe.buffer, wardrobe.byteOffset, wardrobe.length)
+  let offset = 0
+  const read = () => {
+    offset += 4
+    return packed.getUint32(offset - 4, true)
+  }
   const groups = outfits.map((list, k) => {
-    const b = new Batch(),
-      seed = 0.62 * k + 0.35
-    citizen(b, 0, 0, 0, seed, 1, tailors[k][1], null, tailors[k][0])
-    const first = rigged(b, seed)
-    return [expressions(first), simplify(first), simplify(first, true)].map((g, i) => {
+    const first = costume(k),
+      n = read()
+    if (n !== first.attributes.position.count || read() !== first.index.count)
+      throw Error('Rebuild wardrobe with node tools/wardrobe.mjs')
+    const levels = [first]
+    const color = first.attributes.color
+    for (let i = 0; i < n; i++) {
+      const ao = wardrobe[offset + i] / 255
+      color.setXYZ(i, color.getX(i) * ao, color.getY(i) * ao, color.getZ(i) * ao)
+    }
+    offset += (n + 3) & ~3
+    for (let level = 0; level < 2; level++) {
+      const g = new T.BufferGeometry()
+      g.attributes = { ...first.attributes }
+      const length = read()
+      g.setIndex(
+        new T.BufferAttribute(
+          new Uint16Array(wardrobe.buffer, wardrobe.byteOffset + offset, length),
+          1,
+        ),
+      )
+      offset += length * 2
+      levels.push(g)
+    }
+    expressions(first)
+    return levels.map((g, i) => {
       g.setAttribute('track', new T.InstancedBufferAttribute(new Float32Array(4 * list.length), 4))
       const mesh = new T.InstancedMesh(g, materials[i ? 1 : 0], list.length)
       mesh.castShadow = mesh.receiveShadow = true
@@ -306,6 +321,7 @@ export function company(scene, m, world, time) {
     haul.loop = world.tie && world.haul < 1 ? 'stroll' : 'stand'
     for (const group of groups) for (const mesh of group) mesh.count = 0
     shade.count = 0
+    const focal = Math.tan((camera.fov * PI) / 360) * 1.56
     let present = 0
     for (const p of actors) {
       if (
@@ -345,8 +361,19 @@ export function company(scene, m, world, time) {
         continue
       sphere.center.set(p.x, p.y + 0.84, p.z)
       const show = frustum.intersectsSphere(sphere)
-      if (!show && d > 16 && (camera.position.z > 50 || p.z > 22 || Math.abs(p.x) > 25)) continue
-      const mesh = groups[p.k][!show ? 2 : d < 5.7 ? 0 : d < 22 ? 1 : 2],
+      if (!show && d > 14 && (camera.position.z > 29 || p.z > 22 || Math.abs(p.x) > 25)) continue
+      if (
+        eye.z > 31 &&
+        eye.z < 51 &&
+        eye.y < 3 &&
+        Math.abs(eye.x) < 13.5 &&
+        Math.abs(p.x) > 15 &&
+        p.z > 29 &&
+        p.z < 48
+      )
+        continue
+      const visualDistance = (d * focal) / p.scale
+      const mesh = groups[p.k][!show ? 2 : visualDistance < 5.9 ? 0 : visualDistance < 19 ? 1 : 2],
         track = mesh.geometry.attributes.track
       const clip = clips[p.loop],
         frame = clip.first + Math.floor((t * clip.rate + p.seed * 51) % clip.count)
