@@ -31,9 +31,15 @@ try {
       })
     localStorage.setItem(
       'sikri.settings',
-      JSON.stringify({ quality: '1920', motionLook: true, tiltSteer: true }),
+      JSON.stringify({ quality: '1920', motionLook: true, tiltSteer: true, music: 0.82 }),
     )
     window.starts = []
+    window.mixLevels = []
+    const set = AudioParam.prototype.setTargetAtTime
+    AudioParam.prototype.setTargetAtTime = function (target, at, ramp) {
+      if (ramp === 0.32 || ramp === 0.09 || ramp === 0.086) window.mixLevels.push([target, ramp])
+      return set.call(this, target, at, ramp)
+    }
     const start = AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start = function (...args) {
       if (this.loop) window.starts.push([args[0], this.buffer.duration, this.loopEnd])
@@ -65,6 +71,10 @@ try {
   await p.setViewportSize({ width: 390, height: 844 })
   await frame.waitForFunction(() => innerWidth === 844)
   await shot('upright-game')
+  assert.equal(await frame.evaluate(() => sikri.options.music), 0.35)
+  const gains = await frame.evaluate(() => window.mixLevels)
+  assert.ok(gains.some(([target, ramp]) => ramp === 0.32 && Math.abs(target - 0.2625) < 0.0001))
+  assert.ok(gains.some(([target, ramp]) => ramp === 0.086 && Math.abs(target - 0.78 * 0.67) < 0.0001))
   const rotate = async (width, height) => {
     await p.setViewportSize({ width, height })
     await frame.waitForFunction(

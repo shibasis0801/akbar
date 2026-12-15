@@ -4,7 +4,8 @@ import { Batch, PI, TAU, dice, col, v, clamp, sin, cos, at, grid } from './geome
 import { pigeons } from './pigeons.js'
 import { gamesCourt } from './court.js'
 import { ornament } from './ornament.js'
-import { archivolt, shaft, causeway, ceiling } from './stonework.js'
+import { archivolt, shaft, causeway, ceiling, passage } from './stonework.js'
+import { paintingRoom } from './trades.js'
 import { market } from './market.js'
 
 export function buildCity(scene, m, world) {
@@ -37,7 +38,12 @@ export function buildCity(scene, m, world) {
     for (const [list, parent] of groups)
       for (const [key, b] of Object.entries(list)) {
         if (!b.size) continue
-        let mesh = b.put(parent, mat[key], key !== 'pave' && key !== 'carpet', true)
+        let mesh = b.put(
+          parent,
+          mat[key],
+          key !== 'pave' && key !== 'carpet' && key !== 'contact',
+          key !== 'contact',
+        )
         mesh.name = key
       }
     groups.clear()
@@ -140,8 +146,8 @@ export function buildCity(scene, m, world) {
   }
   function pillar(x, z, y = 0, h = 4.4, s = 1, ornate = true) {
     const c = col(tile, 0.85 + r() * 0.19)
-    if (y<1.5 && h>3.4 && Math.abs(x)<49 && z>-42)
-      shaft(b,x,y,z,h,s,Math.abs(Math.round(x*3+z*7))%4)
+    if (y < 1.5 && h > 3.4 && Math.abs(x) < 49 && z > -42)
+      shaft(b, x, y, z, h, s, Math.abs(Math.round(x * 3 + z * 7)) % 4)
     if (y < 1.6) block(x, z, 0.47 * s, 0.47 * s)
     if (ornate) pad(x, y, z, 0.56 * s, 0.56 * s, 0.44 * s, c, 0)
     else b.slab.box(x, y + 0.2 * s, z, 0.58 * s, 0.4 * s, 0.58 * s, c)
@@ -287,7 +293,7 @@ export function buildCity(scene, m, world) {
         v(w * 0.23 * sign, h * 0.827, 0),
         v(0, h * 0.976, 0),
       )
-      if(w>=2.8)archivolt(b,x,y,z,yaw,depth,w,h,curve,sign)
+      if (w >= 2.8) archivolt(b, x, y, z, yaw, depth, w, h, curve, sign)
       const edge = new T.TubeGeometry(curve, 17, 0.059, 6, false)
       for (const f of [-1, 1])
         b.slab.add(
@@ -346,8 +352,8 @@ export function buildCity(scene, m, world) {
   function rug(x, z, w, d, y = 0.014, c = 0xefd394) {
     const a = w / 2,
       l = d / 2
-    const runner=d>w*1.38 || (x<-36 && z>0)
-    b[runner?'medallion':'carpet'].face(
+    const runner = d > w * 1.38 || (x < -36 && z > 0)
+    b[runner ? 'medallion' : 'carpet'].face(
       v(x - a, y, z + l),
       v(x + a, y, z + l),
       v(x + a, y, z - l),
@@ -356,7 +362,14 @@ export function buildCity(scene, m, world) {
       [0, 0, 1, 0, 1, 1, 0, 1],
     )
     for (const s of [-1, 1]) {
-      b.vine.face(v(x+s*(a+.016),y+.012,z+l),v(x+s*(a+.154),y+.012,z+l),v(x+s*(a+.154),y+.012,z-l),v(x+s*(a+.016),y+.012,z-l),0xffe9c7,[0,0,0,1,Math.ceil(d/1.28),1,Math.ceil(d/1.28),0])
+      b.vine.face(
+        v(x + s * (a + 0.016), y + 0.012, z + l),
+        v(x + s * (a + 0.154), y + 0.012, z + l),
+        v(x + s * (a + 0.154), y + 0.012, z - l),
+        v(x + s * (a + 0.016), y + 0.012, z - l),
+        0xffe9c7,
+        [0, 0, 0, 1, Math.ceil(d / 1.28), 1, Math.ceil(d / 1.28), 0],
+      )
       b.linen.box(x + s * (a + 0.08), y, z, 0.17, 0.02, d + 0.25, c)
       b.linen.box(x, y, z + s * (l + 0.07), w, 0.02, 0.16, 0xb94a31)
       for (let i = 0; i < 30; i++)
@@ -405,11 +418,13 @@ export function buildCity(scene, m, world) {
   }
   pad(0, -1.21, 0, 9, 9, 1.21, tile, 0)
   b.pave.box(0, 0.015, 0, 8.89, 0.03, 8.89, light)
+  // Keep the four paths clear around the musicians' woven mat.
+  rug(0, 0, 3.24, 3.71, 0.034)
   for (let j = 0; j < 4; j++) {
     const a = (j * PI) / 2,
       X = (u, d) => u * cos(a) + sin(a) * d,
       Z = (u, d) => -u * sin(a) + cos(a) * d
-    causeway(b,a)
+    causeway(b, a)
     b.slab.box(X(0, 9.56), -0.097, Z(0, 9.56), 1.59, 0.195, 10.16, light, [0, a, 0])
     for (let k = 0; k < 2; k++) {
       const d = 7.36 + k * 4.4
@@ -457,10 +472,10 @@ export function buildCity(scene, m, world) {
     const x = -24.4 - 0.36 * i,
       z = -21.75 - 0.65 * i
     hall(x, z, w, d, n, q, h, base, i < 2)
-    if(i===0)ceiling(b,x,z,base+h,w,d,n,q)
+    if (i === 0) ceiling(b, x, z, base + h, w, d, n, q)
     for (let j = 1; j < n; j++)
       for (let k = 1; k < q; k++)
-        pillar(x - w / 2 + (j * w) / n, z - d / 2 + (k * d) / q, base, h, i===0?.93:.7, i===0)
+        pillar(x - w / 2 + (j * w) / n, z - d / 2 + (k * d) / q, base, h, i === 0 ? 0.93 : 0.7, i === 0)
     if (i > 0) pad(x, base - 0.02, z, w + 0.39, d + 0.39, 0.58, deep, 2)
   }
   kiosk(-25.5, 16.39, -23.67, 1.075, white)
@@ -487,7 +502,15 @@ export function buildCity(scene, m, world) {
     for (const k of [-1, 1]) {
       wall(s * 4.36, zHall + k * 6.97, 5.88, 7.5, 0.43, { material: 'slab' })
       wall(s * 7.47, zHall + k * 4.16, 0.43, 7.5, 5.62, { material: 'slab' })
-      panel(s * 4.26, 2.53, zHall + k * 6.739, 1.38, 2.49, 'horse', k < 0 ? 0 : PI)
+      panel(
+        s * 4.26,
+        2.53,
+        zHall + k * 6.739,
+        1.38,
+        2.49,
+        k < 0 ? (s < 0 ? 'horse' : 'audience') : s < 0 ? 'babur' : 'building',
+        k < 0 ? 0 : PI,
+      )
       lattice(s * 4.33, 5.1, zHall + k * 7.24, 3.8, 1.5)
       kiosk(s * 6.2, 8.1, zHall + k * 5.8, 0.85, tile)
       b.slab.box(s * 3.44, 4.68, zHall + 3.3 * k, 1.17, 0.36, 8.57, tile, [0, (PI / 4) * s * k, 0])
@@ -580,6 +603,7 @@ export function buildCity(scene, m, world) {
   }
   arch(7, 23.5, 0, 3.7, 4.72, 0.48, PI / 2)
   rug(13.67, 23.47, 8.4, 6.16)
+  paintingRoom(b)
   for (const s of [-1, 1]) {
     const z = 23.5 + s * 2
     b.wood.box(14, 0.784, z, 5.32, 0.133, 1.16, 0xb48865)
@@ -587,10 +611,11 @@ export function buildCity(scene, m, world) {
     for (let j of [-1, 1])
       for (let k of [-1, 1]) b.wood.cyl(14 + 2.45 * j, 0.382, z + k * 0.49, 0.051, 0.07, 0.75, 0xb28558)
     for (let j = 0; j < 5; j++) {
-      if (s > 0 && j === 2) continue
+      if (s > 0 && (j === 2 || j === 4)) continue
       let x = 11.98 + j * 0.715
       const key = ['horse', 'audience', 'babur', 'building', 'debate'][j]
       b.plain.box(x, 0.856, z, 0.55, 0.017, 0.816, white)
+      if (s > 0 && j < 2) continue
       b[key].face(
         v(x - 0.265, 0.87, z + 0.38),
         v(x + 0.265, 0.87, z + 0.38),
@@ -631,6 +656,7 @@ export function buildCity(scene, m, world) {
     for (const k of [-1, 1]) band(s * 4.8, 7.67, 27.6 + 1.608 * k, 4, 0.46, 2)
   }
   arch(0, 27.6, 0, 5.56, 7.39, 3.21)
+  passage(b, band)
   wall(0, 27.6, 5.6, 1.15, 3.2, { y: 7.37, collision: false })
   eave(0, 27.6, 8.5, 13.8, 3.4)
   kiosk(-5, 9.17, 27.6, 1, tile)

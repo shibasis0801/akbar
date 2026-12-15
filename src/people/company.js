@@ -42,7 +42,15 @@ export function company(scene, m, world, time) {
   for (const s of [-1, 1]) {
     for (let i = 0; i < 4; i++) {
       const z = 32.6 + i * 4.73
-      if (!(s < 0 && i === 2)) add([1, 5, 2, 0][i], s * 5.08, z - 0.22, (s * PI) / 2, 'gesture')
+      if (!(s < 0 && i === 2))
+        add(
+          (s < 0 ? [6, 5, 2, 0] : [1, 4, 9, 10])[i],
+          s * 5.08,
+          z - 0.22,
+          (s * PI) / 2,
+          s < 0 ? 'explain' : 'gesture',
+          i === 0 ? (s < 0 ? 'pearls' : 'saffron') : '',
+        )
       if (!(s < 0 && i === 1)) add([2, 1, 4, s < 0 ? 9 : 10][i], s * 2.44, z + 0.63, -s * 1.23, 'stand')
     }
   }
@@ -117,6 +125,8 @@ export function company(scene, m, world, time) {
     Reva: 'dyer',
     Zohra: 'colourist',
     'Money changer': 'cashier',
+    'Pearl stringer': 'pearls',
+    'Spice seller': 'saffron',
     'Sanskrit reader': 'reader',
     'Persian scribe': 'scribe',
     Jesuit: 'jesuit',

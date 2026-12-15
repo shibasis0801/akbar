@@ -121,11 +121,74 @@ function hull(B, detail, i) {
       for (let j = 0; j < 5; j++) B.gold.egg(x, 0.549, -1.52 + j * 0.13, 0.009, 0.01, 0.009, 0xffe0a0)
     }
     B.gold.box(-0.47, 0.435, -0.968, 0.079, 0.121, 0.017, edge)
+    // Brass corners, a hinged hasp, and paired rows of inlaid bone and ebony.
+    for (const s of [-1, 1]) {
+      B.gold.box(-0.47 + 0.333 * s, 0.489, -1.27, 0.024, 0.097, 0.6, edge)
+      B.gold.box(-0.47, 0.538, -1.27 + 0.267 * s, 0.704, 0.009, 0.018, edge)
+      B.gold.box(-0.47 + 0.291 * s, 0.342, -0.983, 0.017, 0.33, 0.017, edge)
+      for (let j = 0; j < 3; j++)
+        B.gold.egg(-0.47 + 0.291 * s, 0.224 + j * 0.11, -0.973, 0.007, 0.007, 0.006, 0xffdaa1)
+      for (let j = 0; j < 15; j++) {
+        const X = -0.47 + s * (0.061 + j * 0.018)
+        B.plain.box(X, 0.491, -0.975, 0.011, 0.031, 0.01, j % 2 ? 0xffdfbb : 0x3f2114, [
+          0,
+          0,
+          PI * 0.25,
+        ])
+      }
+      for (let j = 0; j < 6; j++) {
+        const z = -1.477 + j * 0.081
+        B.gold.cyl(-0.47 + 0.332 * s, 0.545, z, 0.006, 0.006, 0.008, 0xfadd94, 10)
+      }
+    }
+    B.gold.cyl(-0.47, 0.402, -0.948, 0.023, 0.023, 0.026, 0xf7c26a, 20, [PI / 2, 0, 0])
+    B.plain.cyl(-0.47, 0.402, -0.934, 0.009, 0.009, 0.003, 0x2d211d, 16, [PI / 2, 0, 0])
+    B.gold.add(
+      new T.TorusGeometry(0.046, 0.007, 7, 30),
+      -0.47,
+      0.363,
+      -0.931,
+      1,
+      1,
+      1,
+      edge,
+      [-0.14, 0, 0],
+    )
+    // A loose study is weighed down by the rolls. An edge curls over the lid.
+    const leaf = grid(14, 9, (u, t) => [
+      -0.71 + u * 0.449,
+      0.555 + 0.005 * sin(u * 5) + 0.011 * t - 0.044 * Math.pow(1 - t, 9),
+      -1.005 - 0.346 * t,
+      undefined,
+      0.505 + 0.49 * u,
+      0.505 + 0.49 * t,
+    ])
+    B.folios.add(leaf, 0, 0, 0, 1, 1, 1, 0xfff0d3, null, false)
     for (let j = 0; j < 3; j++) {
-      const z = -1.32 - j * 0.069
-      B.linen.cyl(-0.473, 0.593, z, 0.052, 0.052, 0.572, 0xffefcd, 16, [0, 0, PI / 2])
-      B.linen.cyl(-0.43, 0.593, z, 0.054, 0.054, 0.017, red, 16, [0, 0, PI / 2])
-      B.plain.cyl(-0.186, 0.593, z, 0.022, 0.024, 0.006, 0x4a2215, 12, [0, 0, PI / 2])
+      const z = -1.28 - j * 0.109
+      B.linen.cyl(-0.473, 0.61, z, 0.052, 0.052, 0.572, 0xffefcd, 16, [0, 0, PI / 2])
+      B.linen.cyl(-0.43, 0.61, z, 0.054, 0.054, 0.017, red, 16, [0, 0, PI / 2])
+      for (const side of [-1, 1]) {
+        const x = -0.473 + side * (0.173 + 0.013 * cos(j))
+        B.linen.cyl(x, 0.61, z, 0.054, 0.054, 0.026, j === 1 ? 0x133d50 : red, 24, [0, 0, PI / 2])
+        B.linen.cyl(x, 0.61, z, 0.055, 0.055, 0.007, 0xf5bb6f, 24, [0, 0, PI / 2])
+        B.linen.egg(x, 0.668, z, 0.016, 0.009, 0.009, hemp)
+        for (const end of [-1, 1])
+          B.linen.beam(v(x, 0.669, z), v(x + end * 0.041, 0.664, z + 0.014 * end), 0.003, hemp)
+        for (const k of [0, 1, 2])
+          B.plain.cyl(
+            -0.473 + side * (0.283 + 0.002 * k),
+            0.61,
+            z,
+            0.047 - 0.006 * k,
+            0.047 - 0.006 * k,
+            0.005,
+            k % 2 ? hemp : 0xffebc9,
+            20,
+            [0, 0, PI / 2],
+          )
+      }
+      B.plain.cyl(-0.18, 0.61, z, 0.022, 0.024, 0.006, 0x4a2215, 12, [0, 0, PI / 2])
     }
     B.carpet.face(
       v(-0.81, 0.146, 0.94),
@@ -149,11 +212,19 @@ function hull(B, detail, i) {
         0.804 + drape - 0.016 * cord - 0.341 * Math.pow(f, 1.39) + pleat,
         -1.546 + 0.501 * Math.min(1, t / 0.6) + 0.044 * sin(f * PI * 0.79) + 0.017 * f - 0.021 * cord,
         undefined,
-        0.83 * u,
-        0.67 * (1 - t),
+        0.492 * u,
+        0.495 * (1 - t),
       ]
     }
-    B.print.add(grid(52, 26, pattern), 0, 0, 0, 1, 1, 1, 0xffebc2, null, false)
+    B.birds.add(grid(64, 32, pattern), 0, 0, 0, 1, 1, 1, 0xffebc2, null, false)
+    // Stitched hems ride the same folds as the velvet, even under the tie.
+    for (const edge of [0, 0.935]) {
+      const trim = grid(5, 34, (u, t) => {
+        const [x, y, z] = pattern(edge + 0.065 * u, t)
+        return [x, y + 0.003, z + 0.003, undefined, t * 2, u]
+      })
+      B.vine.add(trim, 0, 0, 0, 1, 1, 1, 0xffdc9c, null, false)
+    }
     for (let j = 0; j < 34; j++) {
       const [x, y, z] = pattern(j / 33, 1)
       const end = v(x + 0.013 * sin(j * 31), y - 0.047 + 0.016 * cos(16 * j), z + 0.012)
@@ -173,6 +244,17 @@ function hull(B, detail, i) {
       const end = v(-0.03, 0.855, -1.342 + j * 0.038)
       B.wood.beam(v(0.406, 0.863, -1.3 + j * 0.025), end, 0.009, wood, 0.013)
       B.gold.beam(end, v(-0.083, 0.854, end.z), 0.013, edge)
+      for (let k = 0; k < 4; k++)
+        B.linen.cyl(-0.047 + k * 0.013, 0.855, end.z, 0.014, 0.014, 0.006, k % 2 ? red : hemp, 12, [
+          0,
+          0,
+          PI / 2,
+        ])
+      B.linen.cyl(0.256, 0.86, end.z + (0.042 - 0.013 * j), 0.012, 0.012, 0.037, red, 12, [
+        0,
+        0,
+        PI / 2,
+      ])
       B.plain.beam(v(-0.083, 0.854, end.z), v(-0.125, 0.862, end.z), 0.014, 0x482214, 0.001)
     }
     B.linen.beam(v(0.03, 0.67, -3.91), v(0.02, 1.32, -3.91), 0.025, hemp)
@@ -295,7 +377,7 @@ export function waterfront({ scene, b, start, prop, world, clocks, block, shade,
     [-2.3, 5.09, 50.92, 1.62, red],
     [0.02, 1.308, -3.91, 0.52, 0xc93414],
   ]) {
-    const b = grid(26, 8, (u, t) => [
+    const b = grid(42, 16, (u, t) => [
       u * d,
       -t * d * 0.49,
       0,
@@ -303,7 +385,10 @@ export function waterfront({ scene, b, start, prop, world, clocks, block, shade,
       u,
       t,
     ])
-    const obj = new T.Mesh(b, new T.MeshStandardMaterial({ side: T.DoubleSide, vertexColors: true }))
+    const obj = new T.Mesh(
+      b,
+      new T.MeshStandardMaterial({ map: world.linen, side: T.DoubleSide, vertexColors: true }),
+    )
     obj.position.set(x, y, z)
     obj.castShadow = true
     ;(z < 0 ? boats[0] : scene).add(obj)

@@ -1,3 +1,4 @@
+import { galleryBay } from './stonework.js'
 import * as T from 'three'
 import { at, grid, v, col, PI, TAU, sin, cos, dice, clamp } from './geometry.js'
 
@@ -104,7 +105,18 @@ export function ornament({
           t * 2.6,
         ]
       })
-      b[tone===0xa73024?'indigo':tone===0xc6722c?'birds':'linen'].add(g, x, y, z, 1, 1, 1, tone===0xa73024||tone===0xc6722c?0xfff3de:tone, [0, yaw, 0], false)
+      b[tone === 0xa73024 ? 'indigo' : tone === 0xc6722c ? 'birds' : 'linen'].add(
+        g,
+        x,
+        y,
+        z,
+        1,
+        1,
+        1,
+        tone === 0xa73024 || tone === 0xc6722c ? 0xfff3de : tone,
+        [0, yaw, 0],
+        false,
+      )
       b.gold.box(
         x + s * 0.41 * w * cos(yaw),
         y + h * 0.32,
@@ -186,6 +198,7 @@ export function ornament({
     eave(X, 1, 7.92, 7.04, 23.34, 0.4)
     for (let j = 0; j < 6; j++) {
       const z = -8.62 + 3.84 * j
+      galleryBay(b, s, z, j, band)
       b.wall.box(s * 19.29, 6.45, z, 0.165, 2.008, 3.28, 0x643931)
       screen(19.18 * s, 5.58, z, 3.15, 1.76, PI / 2)
       band(19.1 * s, 7.59, z, 3.7, 0.34, 3, PI / 2)
@@ -246,6 +259,26 @@ export function ornament({
           for (const t of [-1, 1])
             b.wood.cyl(x + 1.22 * d, 0.142, z + 0.51 * t, 0.06, 0.057, 0.29, 0xffdaa7)
         b.linen.box(x, 0.509, z, 2.65, 0.19, 1.19, [0xbce0d2, 0xe6b567, 0xc59459, 0x983e27][j])
+        const cover = grid(20, 26, (u, t) => [
+          (u - 0.5) * 1.62,
+          0.614 - 0.37 * Math.max(0, (Math.abs(t - 0.5) - 0.385) / 0.115) + 0.015 * cos(u * 21 + t),
+          Math.max(-0.618, Math.min(0.618, (t - 0.5) * 1.57)),
+          undefined,
+          u * 0.5,
+          t * 0.5,
+        ])
+        b[['birds', 'palmette', 'indigo', 'madder'][j]].add(
+          cover,
+          x,
+          0,
+          z,
+          1,
+          1,
+          1,
+          0xffe4c9,
+          null,
+          false,
+        )
         b.print.cyl(x + 1.054, 0.723, z, 0.184, 0.184, 1.078, 0xf7d498, 14, [PI / 2, 0, 0])
       }
       if (s > 0) prop('brass', x - 1.35, 0.019, z - 1.04, 0.48)

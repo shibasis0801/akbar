@@ -29,7 +29,7 @@ export async function engine(canvas, world, options, report, first) {
     clock = { value: 0 }
   const mats = await resources(renderer, (n) => report(0.44 + n * 0.09), first)
   performance.mark('sikri-materials')
-  const sky = heavens(scene, mats.tex, renderer, clock)
+  const sky = heavens(scene, mats.tex, renderer, clock, world)
   const layout = buildCity(scene, mats, world),
     dust = air(scene, clock, sky.night)
   report(0.62)
@@ -178,19 +178,23 @@ export async function engine(canvas, world, options, report, first) {
   report(0.98)
   // Do not hold the title or the boat for market props. The base pass is shared
   // with the title. Only entering play opts in to the much larger 8K stream.
-  let base, full, props
+  let base, background, props, full
   const refine = () => {
-    // The prop loader handles missing models. A slow basket or pot should
-    // never block sharpening the city, costumes and pages.
-    props ??= mats.details(layout.items)
-    return (base ??= mats.refine())
+    if (!base) {
+      props = mats.details(layout.items)
+      base = mats.refine(true)
+      background = base.then(() => mats.refine(false))
+    }
+    return base
   }
   const stream = () =>
-    (full ??= refine().then(() =>
-      mats.high((label) => {
+    (full ??= refine().then(async () => {
+      const [label] = await Promise.all([mats.high(options.compact), background])
+      if (label) {
         world.textures = label
         world.high = true
-      }, options.compact),
-    ))
+      }
+      await props
+    }))
   return { draw, size, adjust, refine, stream, capture, camera, scene, max: limit, renderer }
 }

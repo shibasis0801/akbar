@@ -1,3 +1,4 @@
+import { contact } from './trades.js'
 import { CircleGeometry } from 'three'
 import { at, v, sin, cos, TAU, clamp } from './geometry.js'
 
@@ -14,31 +15,75 @@ export function balance({ scene, b, start, block, clocks, world, wood, brass, r 
   for (const s of [-1, 1]) b.wood.box(X + s, 0.34, Z, 0.17, 0.714, 1.27, wood)
   // Earlier round silver in the till. The square piece on the moving pan
   // remains separate and clear of the money changer's stock.
-  const obverse = new CircleGeometry(1,28).rotateX(-Math.PI/2)
-  const x0=X-.808, z0=Z+.384
-  b.wood.box(x0,.819,z0,.872,.039,.495,wood)
-  b.indigo.face(v(x0-.418,.84,z0+.231),v(x0+.418,.84,z0+.231),v(x0+.418,.84,z0-.231),v(x0-.418,.84,z0-.231),0xffefd6,[0,0,1,0,1,.57,0,.57])
-  for(const s of [-1,1]){
-    b.wood.box(x0+s*.423,.873,z0,.021,.113,.491,wood)
-    b.wood.box(x0,.873,z0+s*.235,.86,.113,.024,wood)
-    b.gold.box(x0,.93,z0+s*.235,.86,.008,.024,brass)
-    b.wood.box(x0+s*.135,.866,z0,.016,.069,.454,wood)
+  const obverse = new CircleGeometry(1, 28).rotateX(-Math.PI / 2)
+  const x0 = X - 0.808,
+    z0 = Z + 0.384
+  b.wood.box(x0, 0.819, z0, 0.872, 0.039, 0.495, wood)
+  b.indigo.face(
+    v(x0 - 0.418, 0.84, z0 + 0.231),
+    v(x0 + 0.418, 0.84, z0 + 0.231),
+    v(x0 + 0.418, 0.84, z0 - 0.231),
+    v(x0 - 0.418, 0.84, z0 - 0.231),
+    0xffefd6,
+    [0, 0, 1, 0, 1, 0.57, 0, 0.57],
+  )
+  for (const s of [-1, 1]) {
+    b.wood.box(x0 + s * 0.423, 0.873, z0, 0.021, 0.113, 0.491, wood)
+    b.wood.box(x0, 0.873, z0 + s * 0.235, 0.86, 0.113, 0.024, wood)
+    b.gold.box(x0, 0.93, z0 + s * 0.235, 0.86, 0.008, 0.024, brass)
+    b.wood.box(x0 + s * 0.135, 0.866, z0, 0.016, 0.069, 0.454, wood)
   }
-  for(let i=0;i<24;i++){
-    const x=x0+(Math.floor(i/8)-1)*.276+((i%2)-.5)*.107+.008*sin(12*i)
-    const z=z0+(Math.floor((i%8)/2)-1.5)*.101+.009*cos(i*4)
-    const count=1+((i*17)%7)
-    for(let k=0;k<count;k++)
-      b.gold.cyl(x+.0018*sin(k*4),.847+k*.011,z,.042,.042,.0105,k%2?silver:0xe0dacf,18)
-    b.rupee.add(obverse,x,.843+count*.011,z,.041,1,.041,0xfffbef,[0,i*2.41,0],false)
+  for (let i = 0; i < 24; i++) {
+    const x = x0 + (Math.floor(i / 8) - 1) * 0.276 + ((i % 2) - 0.5) * 0.107 + 0.008 * sin(12 * i)
+    const z = z0 + (Math.floor((i % 8) / 2) - 1.5) * 0.101 + 0.009 * cos(i * 4)
+    const count = 1 + ((i * 17) % 7)
+    contact(b, x, 0.841, z, 0.059)
+    for (let k = 0; k < count; k++)
+      b.gold.cyl(
+        x + 0.0018 * sin(k * 4),
+        0.847 + k * 0.011,
+        z,
+        0.042,
+        0.042,
+        0.0105,
+        k % 2 ? silver : 0xe0dacf,
+        18,
+      )
+    b.rupee.add(
+      obverse,
+      x,
+      0.843 + count * 0.011,
+      z,
+      0.041,
+      1,
+      0.041,
+      0xfffbef,
+      [0, i * 2.41, 0],
+      false,
+    )
   }
   // Lipped bezels, turned brass feet and a beam with a graduated pointer.
-  b.gold.cyl(X,.848,Z,.137,.148,.01,0xffd679,32)
-  for(const s of [-1,1]){
-    for(let i=0;i<16;i++) {
-      const a=s*(.032+.056*i)
-      b.gold.box(X+.213*sin(a),1.63+.213*cos(a),Z+.017,.006,i%4?.019:.036,.012,brass,[0,0,-a])
-      if(i)b.gold.beam(v(X+.214*sin(a),1.63+.214*cos(a),Z),v(X+.214*sin(a-s*.056),1.63+.214*cos(a-s*.056),Z),.007,brass)
+  b.gold.cyl(X, 0.848, Z, 0.137, 0.148, 0.01, 0xffd679, 32)
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 16; i++) {
+      const a = s * (0.032 + 0.056 * i)
+      b.gold.box(
+        X + 0.213 * sin(a),
+        1.63 + 0.213 * cos(a),
+        Z + 0.017,
+        0.006,
+        i % 4 ? 0.019 : 0.036,
+        0.012,
+        brass,
+        [0, 0, -a],
+      )
+      if (i)
+        b.gold.beam(
+          v(X + 0.214 * sin(a), 1.63 + 0.214 * cos(a), Z),
+          v(X + 0.214 * sin(a - s * 0.056), 1.63 + 0.214 * cos(a - s * 0.056), Z),
+          0.007,
+          brass,
+        )
     }
   }
   const beam = at(scene, X, 1.63, Z),
@@ -79,9 +124,19 @@ export function balance({ scene, b, start, block, clocks, world, wood, brass, r 
         0.0045,
         brass,
       )
-    for(let k=0;k<32;k++){
-      const a=k*TAU/32
-      P.gold.egg(.214*cos(a),-.455,.214*sin(a),.009,.005,.009,k%4?0xffda87:0x964329,null,6)
+    for (let k = 0; k < 32; k++) {
+      const a = (k * TAU) / 32
+      P.gold.egg(
+        0.214 * cos(a),
+        -0.455,
+        0.214 * sin(a),
+        0.009,
+        0.005,
+        0.009,
+        k % 4 ? 0xffda87 : 0x964329,
+        null,
+        6,
+      )
     }
     if (sign < 0) {
       const rupee = at(pan, 0, -0.449, 0),
@@ -108,6 +163,7 @@ export function balance({ scene, b, start, block, clocks, world, wood, brass, r 
   for (let j = 0; j < 21; j++) {
     const x = X + 0.196 + (j % 7) * 0.113,
       z = Z + 0.286 + Math.floor(j / 7) * 0.108
+    contact(b, x, 0.798, z, 0.068)
     for (let k = 0; k < Math.floor(1.9 + r() * 5); k++)
       coin(b, x + r() * 0.009, 0.804 + k * 0.012, z, 0.067)
   }

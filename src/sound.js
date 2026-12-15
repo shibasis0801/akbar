@@ -116,7 +116,11 @@ export function score(world, options) {
     if (!music) return
     inConversation = Boolean(world.speaking)
     const level = (options.music ?? defaultMusic) * 0.75
-    music.gain.setTargetAtTime(level * (inConversation ? 0.63 : 1), c.currentTime, inConversation ? 0.09 : 0.32)
+    music.gain.setTargetAtTime(
+      level * (inConversation ? 0.63 : 1),
+      c.currentTime,
+      inConversation ? 0.09 : 0.32,
+    )
   }
   function setVolume() {
     balanceMusic()

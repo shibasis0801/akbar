@@ -6,6 +6,7 @@ export const maps = {
   slab: 'slab-fine',
   slabN: 'slab-n-fine',
   grain: 'toolmarks',
+  patinaN: 'patina',
   carve: 'carving',
   carveN: 'relief',
   wood: 'wood',

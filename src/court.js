@@ -26,6 +26,14 @@ export function gamesCourt({ world, scene, b, start, clocks }) {
         0,
       ])
     }
+    // Inlaid corner lozenges leave the safe stars and counter dots readable.
+    for (const s of [-1, 1])
+      for (const k of [-1, 1])
+        b.slab.box(X + 0.203 * s, 0.02, Z + 0.203 * k, 0.042, 0.006, 0.042, i % 2 ? red : cream, [
+          0,
+          PI * 0.25,
+          0,
+        ])
     if (i % 9 === 4)
       for (const a of [0, 0.25 * PI]) b.plain.box(X, 0.024, Z, 0.287, 0.009, 0.287, red, [0, a, 0])
   }
@@ -64,6 +72,22 @@ export function gamesCourt({ world, scene, b, start, clocks }) {
     B.plain.cyl(0, 0.282, 0, 0.095, 0.097, 0.012, 0xfff7e4, 24)
     for (let j = 0; j < (i % 2 ? 2 : 1); j++)
       B.plain.cyl(i % 2 ? j * 0.084 - 0.042 : 0, 0.289, 0, 0.029, 0.03, 0.008, 0x19170f, 10)
+    for (const h of [0.039, 0.182, 0.246])
+      B.gold.cyl(0, h, 0, h < 0.1 ? 0.135 : 0.116, h < 0.1 ? 0.135 : 0.116, 0.008, 0xeac683, 32)
+    for (let j = 0; j < 16; j++) {
+      const a = (TAU * j) / 16
+      B.gold.egg(
+        0.111 * cos(a),
+        0.214,
+        0.111 * sin(a),
+        0.007,
+        0.019,
+        0.007,
+        j % 2 ? cream : 0xf2b734,
+        null,
+        6,
+      )
+    }
     counters.push(g)
   }
   const game = emptyBoard()

@@ -1,3 +1,4 @@
+import { printShop } from './trades.js'
 import * as T from 'three'
 import { at, v, grid, sin, cos, PI, TAU, clamp, dice } from './geometry.js'
 import { pulse } from './commission.js'
@@ -15,7 +16,49 @@ export function workshop({ b, scene, start, block, clocks, world, prop }) {
     const hoop = new T.TorusGeometry(0.381 + h * 0.152, 0.019, 7, 34)
     b.gold.add(hoop, X, h, Z, 1, 1, 1, brass, [PI / 2, 0, 0])
   }
-  b.plain.cyl(X, 0.708, Z, 0.461, 0.461, 0.009, 0x112259, 32)
+  // Rings from the wet cotton disturb the surface of the vat.
+  const bathTime = { value: 0 },
+    wetLine = { value: 1.14 }
+  const bath = new T.Mesh(
+    new T.CircleGeometry(0.462, 56).rotateX(-PI / 2),
+    new T.MeshStandardMaterial({ color: 0x203780, roughness: 0.19, side: T.DoubleSide }),
+  )
+  bath.position.set(X, 0.714, Z)
+  bath.receiveShadow = true
+  bath.material.onBeforeCompile = (shader) => {
+    shader.uniforms.bathTime = bathTime
+    shader.vertexShader =
+      'varying vec2 vatUV;\n' +
+      shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvatUV=uv;')
+    shader.fragmentShader =
+      'uniform float bathTime; varying vec2 vatUV;\n' +
+      shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        `
+      vec2 p=vatUV-.5;
+      float r=length(p);
+      float wave=sin(r*108.-bathTime*4.6+sin(p.y*26.))*.046+cos(p.y*39.+p.x*46.+bathTime*1.8)*.02;
+      normal=normalize(normal+(viewMatrix*vec4(p.x,0.,-p.y,0.)).xyz*wave/max(.04,r));
+      diffuseColor.rgb*=.85+.35*smoothstep(.35,.46,r)+wave*2.;
+    `,
+      )
+  }
+  scene.add(bath)
+  for (let i = 0; i < 32; i++) {
+    const a = (TAU * i) / 32
+    for (const y of [0.12, 0.48])
+      b.gold.egg(
+        X + (0.383 + y * 0.155) * cos(a),
+        y,
+        Z + (0.383 + y * 0.155) * sin(a),
+        0.012,
+        0.013,
+        0.012,
+        brass,
+      )
+    const R = 0.422 + 0.019 * sin(i * 24)
+    b.plain.egg(X + R * cos(a), 0.715, Z + R * sin(a), 0.007, 0.002, 0.008, 0x6285b5, null, 6)
+  }
   block(X, Z, 0.9, 0.92)
   for (const s of [-1, 1]) {
     b.wood.cyl(X, 1.076, Z + 0.58 * s, 0.047, 0.046, 2.15, oak, 10)
@@ -41,11 +84,35 @@ export function workshop({ b, scene, start, block, clocks, world, prop }) {
     fabric,
     new T.MeshStandardMaterial({
       side: T.DoubleSide,
-      color: 0x254f8b,
+      color: 0xffffff,
+      normalMap: world.thread,
+      normalScale: new T.Vector2(0.54, 0.54),
       roughness: 0.61,
       map: world.linen,
     }),
   )
+  cotton.material.onBeforeCompile = (shader) => {
+    shader.uniforms.wetLine = wetLine
+    shader.fragmentShader =
+      'uniform float wetLine;\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `
+      #include <map_fragment>
+      float u=vMapUv.x,t=vMapUv.y;
+      float wet=smoothstep(-.045,.04,t-wetLine+.021*sin(u*31.)+.013*sin(u*53.));
+      float edge=abs(u-1.);
+      float resist=smoothstep(.86,.87,edge)*(1.-smoothstep(.9,.91,edge))+.82*smoothstep(.97,.98,edge);
+      diffuseColor.rgb*=mix(vec3(.91,.853,.74),vec3(.053,.157,.59),wet*(1.-resist));
+      diffuseColor.rgb*=1.-.22*smoothstep(.78,1.,t)*wet;
+    `,
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\nroughnessFactor-=.25*wet;',
+        )
+  }
   cloth.add(cotton)
   cotton.castShadow = true
   cotton.receiveShadow = true
@@ -66,6 +133,7 @@ export function workshop({ b, scene, start, block, clocks, world, prop }) {
   // A repeat print is made in three passes on a strip of uncut cotton.
   const x = -3.88,
     z = 37.25
+  printShop(b, x, z)
   b.linen.box(x, 0.859, z, 0.716, 0.103, 1.803, 0xffeac2)
   b.linen.box(x + 0.11, 0.839, z + 1.13, 0.54, 0.067, 0.37, 0x933122)
   b.wood.box(x + 0.11, 0.828, z + 1.13, 0.57, 0.047, 0.426, oak)
@@ -76,6 +144,18 @@ export function workshop({ b, scene, start, block, clocks, world, prop }) {
   P.wood.box(0, 0.181, 0, 0.118, 0.169, 0.322, oak)
   P.gold.box(0, 0.26, 0, 0.153, 0.026, 0.349, brass)
   P.plain.box(0, 0.008, 0, 0.458, 0.023, 0.534, 0x81391f)
+  for (const s of [-1, 1]) {
+    for (const d of [-1, 1]) P.gold.cyl(s * 0.187, 0.107, d * 0.214, 0.019, 0.012, 0.009, brass, 10)
+    P.gold.box(s * 0.211, 0.053, 0, 0.012, 0.091, 0.534, brass)
+    P.madder.face(
+      v(0.233 * s, 0.021, 0.266),
+      v(0.233 * s, 0.021, -0.266),
+      v(0.233 * s, 0.098, -0.266),
+      v(0.233 * s, 0.098, 0.266),
+      0xffe1c2,
+      [0, 0, 1, 0, 1, 0.25, 0, 0.25],
+    )
+  }
   for (let j = 0; j < 3; j++) {
     const g = at(scene, x, 0.913, z + (j - 1) * 0.551),
       G = start(g)
@@ -129,6 +209,23 @@ export function workshop({ b, scene, start, block, clocks, world, prop }) {
       0xffbd3f,
       [r(), r(), r()],
       6,
+    )
+  }
+  const dust = at(scene, gx, 0.965, gz),
+    powder = start(dust)
+  for (let i = 0; i < 260; i++) {
+    const a = i * 2.4,
+      radius = 0.239 * Math.sqrt(i / 260)
+    powder.gold.egg(
+      radius * cos(a),
+      0.002 * sin(38 * a),
+      radius * sin(a),
+      0.013,
+      0.003,
+      0.012,
+      i % 5 ? 0xf6b935 : 0xffdb89,
+      null,
+      5,
     )
   }
   const tool = at(scene, gx, 0, gz),
@@ -185,7 +282,9 @@ export function workshop({ b, scene, start, block, clocks, world, prop }) {
     cloth.position.y = height
     twine.scale.y = 2.052 - height
     cloth.rotation.z = 0.026 * sin(t * 2.6)
-    cotton.material.color.set(done || (id === 'dye' && job.count) ? 0x294cb7 : 0xbcb190)
+    bathTime.value = t
+    const edge = done ? -0.1 : id === 'dye' ? 1.05 - 0.585 * job.count : 1.14
+    wetLine.value += (edge - wetLine.value) * (dt ? 1 - Math.exp(-dt * 7) : 1)
     rain.visible = id === 'dye' && height > 1.464
     if (rain.visible) {
       drops.forEach(({ x, z, t: seed }, i) => {
@@ -212,5 +311,7 @@ export function workshop({ b, scene, start, block, clocks, world, prop }) {
     )
     tool.rotation.x = grind ? 0.27 * sin(t * 4) : 0.41
     chips.scale.y = world.visits.includes('grind') ? 0.16 : grind ? 1 - 0.26 * job.count : 1
+    dust.visible = chips.scale.y < 1
+    dust.scale.setScalar(Math.min(1, (1 - chips.scale.y) * 1.33))
   })
 }

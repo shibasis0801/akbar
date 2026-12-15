@@ -1,3 +1,4 @@
+import { valance, wares } from './trades.js'
 import { workshop } from './workshop.js'
 import { waterfront } from './lake.js'
 import { evening } from './evening.js'
@@ -36,7 +37,9 @@ export function market({
         0.017 * cos(t * 38 + u * 23)
       return [(u - 0.5) * w, fall + dy * t, (t - 0.5) * d, undefined, u * (print ? 4 : 2), t * 2]
     })
-    const material = (print ? mat.print : mat.linen).clone()
+    const material = (
+      print ? mat[adjust ? 'palmette' : z > 38 ? 'madder' : 'indigo'] : mat.linen
+    ).clone()
     material.vertexColors = false
     material.color.set(c)
     material.side = T.DoubleSide
@@ -81,15 +84,37 @@ export function market({
         b.linen.egg(p, Y - 0.02, z - w * 0.5, 0.117, 0.14, 0.025, dyes[(k % 2 ? 2 : 3 + i) % 8])
         b.gold.egg(p, Y - 0.17, z - w * 0.5, 0.024, 0.052, 0.024, brass)
       }
+      valance(b, x, z, side, i)
       const front = x - side * 1.36
       b.wood.box(front, 0.709, z, 1.23, 0.125, 3.63, wood)
       b.linen.box(front, 0.784, z, 1.256, 0.025, 3.66, dyes[i + 1])
       for (let d of [-1, 1])
         for (let j of [-1, 1])
           b.wood.box(front + d * 0.46, 0.34, z + j * 1.57, 0.109, 0.67, 0.109, wood)
-      panel(front - side * 0.642, 0.489, z, 3.67, 0.62, 'print', (-side * PI) / 2)
+      const fabricKey = ['madder', 'indigo', 'palmette', 'birds'][(i + (side > 0 ? 1 : 0)) % 4]
+      const facing = side > 0 ? 1 : -1,
+        X = front - side * 0.642
+      b[fabricKey].face(
+        v(X, 0.18, z - facing * 1.835),
+        v(X, 0.18, z + facing * 1.835),
+        v(X, 0.799, z + facing * 1.835),
+        v(X, 0.799, z - facing * 1.835),
+        0xfff7dd,
+        [0, 0, 3, 0, 3, 0.52, 0, 0.52],
+      )
+      b.vine.face(
+        v(X - side * 0.004, 0.185, z - facing * 1.835),
+        v(X - side * 0.004, 0.185, z + facing * 1.835),
+        v(X - side * 0.004, 0.297, z + facing * 1.835),
+        v(X - side * 0.004, 0.297, z - facing * 1.835),
+        0xfff7dd,
+        [0, 0, 4, 0, 4, 1, 0, 1],
+      )
       block(front, z, 1.28, 3.68)
-      if ((i + side + 1) % 2 === 0) {
+      if (i === 0) {
+        wares(b, front, z, side, i)
+        panel(x + 1.48 * side, 1.91, z, 3.47, 2.28, side > 0 ? 'madder' : 'birds', (-side * PI) / 2)
+      } else if ((i + side + 1) % 2 === 0) {
         for (let j = 0; j < 4; j++) {
           const k = z + j * 0.82 - 1.21
           prop(j === 1 ? 'wicker' : 'bowl', front, 0.797, k, 0.69)
@@ -122,7 +147,8 @@ export function market({
               h = 0.874 + l * 0.152,
               Z = z + j * 0.83 - 1.28
             const turn = r() * 0.096 - 0.048
-            for (const key of ['linen', 'print', 'gold']) b[key].frame(front, h, Z, turn)
+            for (const key of ['linen', 'print', 'gold', 'birds', 'indigo', 'madder'])
+              b[key].frame(front, h, Z, turn)
             for (let k = -1; k <= 1; k++) {
               const x = 0.014 * cos(k * 2 + j + l),
                 y = 0.048 * k,
@@ -146,8 +172,8 @@ export function market({
                 u * 0.59,
               ]
             })
-            const fabric = (i + j + l) % 3 === 0 ? 'print' : 'linen'
-            b[fabric].add(fold, 0, 0, 0, 1, 1, 1, fabric === 'print' ? 0xfffbdb : dye, null, false)
+            const fabric = ['indigo', 'linen', 'birds', 'linen', 'madder', 'print'][(i + j * 3 + l) % 6]
+            b[fabric].add(fold, 0, 0, 0, 1, 1, 1, fabric !== 'linen' ? 0xfffbdb : dye, null, false)
             for (const end of [-1, 1]) {
               const dz = end * 0.312
               for (const band of [0, 0.025]) {
@@ -160,10 +186,10 @@ export function market({
                 b.linen.box(0, 0.075, dz - end * band, 0.952, 0.003, band ? 0.006 : 0.015, 0xe9b657)
               }
             }
-            for (const key of ['linen', 'print', 'gold']) b[key].frame()
+            for (const key of ['linen', 'print', 'gold', 'birds', 'indigo', 'madder']) b[key].frame()
           }
         }
-        panel(x + 1.5 * side, 1.72, z, 2.69, 2.33, 'carpet', (-side * PI) / 2)
+        panel(x + 1.5 * side, 1.72, z, 2.69, 2.33, i === 1 ? 'birds' : 'carpet', (-side * PI) / 2)
         for (let j = 0; j < 7; j++) {
           b.linen.cyl(x + 0.81 * side, 1.124, z - 1.28 + 0.36 * j, 0.176, 0.176, 2.27, dyes[j], 14, [
             0.13 * cos(j),
@@ -352,6 +378,7 @@ export function market({
   // Weighing silver by the waterside.
   balance({ scene, b, start, block, clocks, world, wood, brass, r })
   world.linen = mat.linen.map
+  world.thread = mat.linen.normalMap
   workshop({ b, scene, start, block, clocks, world, prop })
   waterfront({ scene, b, start, prop, world, clocks, block, shade, tent })
   // Twelve white tapers and moving pools of candle light.

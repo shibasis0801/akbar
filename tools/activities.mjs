@@ -143,6 +143,17 @@ try {
   await click('high')
   await go(1)
   await craft('printer')
+  for (const [id, side] of [
+    ['pearls', -1],
+    ['saffron', 1],
+  ]) {
+    await go(1, side * 2.13, 32.41, (-side * Math.PI) / 2)
+    await press('e')
+    await until((id) => sikri.world.visits.includes(id), id)
+    const speaker = await page.evaluate((key) => [sikri.world.speaking, sikri.world.people[key].x], id)
+    assert.deepEqual(speaker, [side < 0 ? 'Pearl stringer' : 'Spice seller', side * 5.08])
+    await shot(id)
+  }
   await go(3)
   await until(() => sikri.world.visits.includes('paint'))
   await go(3, 13.35, 24.33, Math.PI)
@@ -183,6 +194,9 @@ try {
   await page.fill('#signature', 'Mira')
   assert.equal(await page.locator('[data-key=palette]').inputValue(), '4')
   assert.equal(await page.locator('[data-key=border]').inputValue(), '1')
+  assert.equal(await page.locator('[data-key=pearls]').inputValue(), '1')
+  await page.locator('[data-key=palette]').selectOption('5')
+  await until(() => document.querySelector('[data-key=palette]').value === '5')
   assert.equal(await page.locator('[data-key=gild]').inputValue(), '1')
   await click('sign')
   await click('back')
@@ -214,6 +228,8 @@ try {
   await shot('rehung')
   await press('b')
   await click('edit')
+  assert.equal(await page.locator('[data-key=palette]').inputValue(), '5')
+  assert.equal(await page.locator('[data-key=pearls]').inputValue(), '1')
   await click('back')
   await until(() => !sikri.world.exhibited && !sikri.world.signed)
   await page.reload()

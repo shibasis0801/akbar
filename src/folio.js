@@ -7,7 +7,7 @@ const W = 1320,
     [103, 591, 361, 660],
     [520, 680, 734, 538],
   ]
-const panels = ['#184959', '#832b25', '#273964', '#4a5b39', '#172359']
+const panels = ['#184959', '#832b25', '#273964', '#4a5b39', '#172359', '#bc6711']
 const images = {}
 export async function paintings() {
   for (const src of ['figures', 'print']) {
@@ -149,6 +149,21 @@ export async function compose(canvas, art, onChange) {
         if (i < 17) petal(x, y + 42, 0.45, ink)
       }
     for (let i = 0; i < 12; i++) for (const y of [81, H - 81]) petal(135 + i * 95, y, 0.84, blue)
+    if (art.pearls) {
+      const pearl = (x, y) => {
+        const tone = d.createRadialGradient(x - 1.6, y - 1.6, 0.6, x, y, 5)
+        tone.addColorStop(0, '#fffdf1')
+        tone.addColorStop(0.55, '#f9eac3')
+        tone.addColorStop(0.86, '#b29573')
+        tone.addColorStop(1, ink)
+        d.fillStyle = tone
+        d.beginPath()
+        d.arc(x, y, 5, 0, Math.PI * 2)
+        d.fill()
+      }
+      for (const side of [41, W - 41]) for (let y = 41; y < H - 41; y += 12) pearl(side, y)
+      for (const side of [41, H - 41]) for (let x = 53; x < W - 41; x += 12) pearl(x, side)
+    }
     outline(113, ink, 4)
     outline(121, grain, 9)
     box(125, 125, W - 250, H - 250, blue)

@@ -78,6 +78,14 @@ export const readings = {
     ['Karim · Printer', 'That knot will hold. Tell the cart to go round.'],
     ['Yusuf · Singer', 'Bring the drum into the shade. We can stay.'],
   ],
+  pearls: [
+    ['Pearl stringer', 'Hold this end. The two small pearls go beside the clasp.'],
+    ['Pearl stringer', 'Now draw the thread through them twice. See how it disappears?'],
+  ],
+  saffron: [
+    ['Spice seller', 'A pinch for the kitchens, and a pinch for the painters.'],
+    ['Spice seller', 'Put a strand in warm water. You can watch the yellow run out of it.'],
+  ],
   silver: [
     ['Money changer', 'I weighed that rupee here yesterday. How did you get it back so soon?'],
     ['Runner', 'You paid the dyer. She paid the carter. He sent me for change.'],
@@ -181,6 +189,8 @@ export function encounter(w) {
     3.9,
   )
   A('dyer', 'cloth', 'Listen to the dyer', 2.9)
+  near(-3.88, 32.54, 'pearls', 'Study the pearl stringer’s work', 2.69)
+  near(3.88, 32.54, 'saffron', 'Ask for a pinch of saffron', 2.69)
   near(-9.3, 33.45, 'silver', 'Weigh a square rupee', 3.1)
   A('reader', 'translation', 'Listen to the translation', 3.55)
   A('scribe', 'translation', 'Listen to the translation', 3.33)

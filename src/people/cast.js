@@ -81,7 +81,7 @@ const lighting = direct.replace(
 // The first texture coordinate says what a vertex belongs to, in steps of 64:
 // woven cloth, skin, an eye or hair. What is left over places it there.
 export function portrait(s, m) {
-  s.uniforms.brocade = {value:m.tex.indigo}
+  s.uniforms.brocade = { value: m.tex.indigo }
   s.uniforms.portraits = { value: m.tex.faces }
   s.uniforms.weave = { value: m.tex.linenN }
   s.uniforms.facePaint = { value: m.tex.facePaint }

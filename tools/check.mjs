@@ -49,6 +49,7 @@ try {
   await click('settings')
   await show('settings')
   assert.equal(await page.locator('[data-key=quality]').inputValue(), '7680')
+  assert.equal(Number(await page.locator('[data-key=music]').inputValue()), 0.35)
   await page.selectOption('[data-key=quality]', '1920')
   await click('back')
   await click('credits')

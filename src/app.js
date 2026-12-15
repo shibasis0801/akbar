@@ -670,6 +670,14 @@ function interact() {
         Object.assign(player, { yaw: Math.atan2(player.x - 18.38, player.z - 27.43), pitch: 0.04 })
       })
       .catch(() => toast('The page could not be displayed. Reopen your book to try again.'))
+  } else if (id === 'pearls' || id === 'saffron') {
+    const first = !world.visits.includes(id)
+    say(id)
+    audio.foley(id === 'pearls' ? 'coin' : 'page')
+    if (first) {
+      toast(id === 'pearls' ? 'Pearl edging added to your book.' : 'Saffron added to your palette.')
+      persist()
+    }
   } else if (id === 'silver') weigh()
   else if (id === 'pachisi') matchPanel()
   else if (id === 'ceremony') ceremony()
@@ -940,6 +948,7 @@ function book() {
           [2, 'Lapis'],
           [3, 'Leaf green'],
           ...(world.visits.includes('dye') ? [[4, 'Reva’s indigo']] : []),
+          ...(world.visits.includes('saffron') ? [[5, 'Saffron']] : []),
         ],
         art.palette,
       ) +
@@ -972,6 +981,17 @@ function book() {
               [1, 'Silver'],
             ],
             art.silver || 0,
+          )
+        : '') +
+      (world.visits.includes('pearls')
+        ? select(
+            'pearls',
+            'Outer margin',
+            [
+              [0, 'Ruled'],
+              [1, 'Seed pearls'],
+            ],
+            Number(art.pearls || 0),
           )
         : '') +
       (world.print
@@ -1046,6 +1066,7 @@ async function sketch() {
       gild: world.visits.includes('grind'),
       layout: 0,
       silver: world.visits.includes('silver') ? 1 : 0,
+      pearls: world.visits.includes('pearls') ? 1 : 0,
       border: world.print ? 1 : 0,
       signed: false,
     }

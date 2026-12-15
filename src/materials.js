@@ -27,7 +27,8 @@ export async function resources(renderer, report, first) {
     const t = image ? new T.Texture(image) : await loader.loadAsync(surfaceURL(url))
     if (image) t.needsUpdate = true
     t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
-    if (!k.endsWith('N') && !k.endsWith('D') && k !== 'weave' && k !== 'grain') t.colorSpace = T.SRGBColorSpace
+    if (!k.endsWith('N') && !k.endsWith('D') && k !== 'weave' && k !== 'grain')
+      t.colorSpace = T.SRGBColorSpace
     t.wrapS = t.wrapT = T.RepeatWrapping
     return t
   }
@@ -121,9 +122,12 @@ export async function resources(renderer, report, first) {
         diffuseColor.rgb*=pores*minerals*(1.-.71*sheltered)*mix(vec3(.83,.80,.76),vec3(1.13,1.14,1.14),strata.b);
         `,
           )
-          .replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace(
-            'mapN.xy *= normalScale;', 'mapN.xy = mapN.xy * normalScale + grit.rg * .74;'
-          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            T.ShaderChunk.normal_fragment_maps.replace(
+              'mapN.xy *= normalScale;',
+              'mapN.xy = mapN.xy * normalScale + grit.rg * .74;',
+            ),
           )
           .replace(
             '#include <roughnessmap_fragment>',
@@ -151,7 +155,14 @@ export async function resources(renderer, report, first) {
     'debate',
     'building',
     'horse',
-    'indigo','birds','vine','madder','palmette','medallion','folios','rupee',
+    'indigo',
+    'birds',
+    'vine',
+    'madder',
+    'palmette',
+    'medallion',
+    'folios',
+    'rupee',
     'tree',
     'jali',
   ]) {
@@ -165,32 +176,99 @@ export async function resources(renderer, report, first) {
         ],
       )
     }
-    if(['indigo','birds','vine','madder','palmette','print','carpet','medallion'].includes(key)){
+    if (
+      ['indigo', 'birds', 'vine', 'madder', 'palmette', 'print', 'carpet', 'medallion'].includes(key)
+    ) {
       // The pigment is at the scale of the pattern. The weave stays much finer.
       opts.normalMap = tex.linenN
-      opts.normalScale = new T.Vector2(.54,.54)
-      opts.roughness = key === 'birds' || key === 'indigo' ? .57 : .79
+      opts.normalScale = new T.Vector2(0.54, 0.54)
+      opts.roughness = key === 'birds' || key === 'indigo' ? 0.57 : 0.79
     }
-    if(key==='rupee'){opts.metalness=.39;opts.roughness=.41;opts.envMap=tex.sky}
+    if (key === 'rupee') {
+      opts.metalness = 0.39
+      opts.roughness = 0.41
+      opts.envMap = tex.sky
+    }
     if (key === 'jali') opts.alphaTest = 0.34
     if (key === 'tree') opts.alphaTest = 0.45
     if (key === 'gold') {
-      opts.metalness = 0.47
-      opts.roughness = 0.29
+      opts.metalness = 0.61
+      opts.roughness = 0.32
+      opts.normalMap = tex.patinaN
       opts.envMap = tex.sky
     }
     const material = new T.MeshStandardMaterial(opts)
-    if(opts.normalMap===tex.linenN && key!=='linen'){
-      const scale = key==='medallion' || key==='carpet' ? 'vec2(10.,19.)' : key==='vine'?'vec2(4.,.5)':'vec2(4.,5.)'
-      material.customProgramCacheKey=()=>'loom-'+scale
-      material.onBeforeCompile=(shader)=>{
-        shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>',
-        T.ShaderChunk.normal_fragment_maps.replace('normalMap, vNormalMapUv','normalMap, vNormalMapUv * '+scale))
+    if (key === 'gold') {
+      material.customProgramCacheKey = () => 'beaten-metal'
+      material.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            `
+          #include <map_fragment>
+          vec3 worked = texture2D(normalMap,vNormalMapUv*vec2(1.34,6.9)).rgb;
+          float patina=clamp(worked.b-.304,-.31,.37);
+          diffuseColor.rgb*=vec3(.98,.91,.83)+patina*1.74;
+        `,
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            `
+          vec3 mapN=vec3((worked.rg-.502)*1.97,1.);
+          normal=normalize(tbn*mapN);
+        `,
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `
+          #include <roughnessmap_fragment>
+          roughnessFactor=clamp(.32-patina*.57,.19,.56);
+        `,
+          )
+      }
+    }
+    if (opts.normalMap === tex.linenN && key !== 'linen') {
+      const scale =
+        key === 'medallion' || key === 'carpet'
+          ? 'vec2(10.,19.)'
+          : key === 'vine'
+            ? 'vec2(4.,.5)'
+            : 'vec2(4.,5.)'
+      material.customProgramCacheKey = () => 'loom-' + scale
+      material.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <normal_fragment_maps>',
+          T.ShaderChunk.normal_fragment_maps.replace(
+            'normalMap, vNormalMapUv',
+            'normalMap, vNormalMapUv * ' + scale,
+          ),
+        )
       }
     }
     mat[key] = bounced(tex[key + 'D'] ? stone(material, key) : material)
     mat[key].shadowSide = T.DoubleSide
   }
+  // Soft contact on the bench and in trays. The city-wide shadow map cannot
+  // resolve individual coins or strings of pearls at a few millimetres.
+  const contact = document.createElement('canvas')
+  contact.width = contact.height = 64
+  const brush = contact.getContext('2d'),
+    falloff = brush.createRadialGradient(32, 32, 0, 32, 32, 32)
+  falloff.addColorStop(0, 'rgba(15,6,3,.88)')
+  falloff.addColorStop(0.42, 'rgba(21,8,4,.68)')
+  falloff.addColorStop(0.73, 'rgba(25,10,4,.31)')
+  falloff.addColorStop(1, 'rgba(30,13,5,0)')
+  brush.fillStyle = falloff
+  brush.fillRect(0, 0, 64, 64)
+  mat.contact = new T.MeshBasicMaterial({
+    map: new T.CanvasTexture(contact),
+    transparent: true,
+    depthWrite: false,
+    side: T.FrontSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  })
   tex.sky.mapping = T.EquirectangularReflectionMapping
   const manager = new T.LoadingManager()
   if (!navigator.connection?.saveData)
@@ -283,23 +361,72 @@ export async function resources(renderer, report, first) {
   // reflections, and the character shaders all retain the same texture objects.
   const refinements = first?.refinements || []
   // Resolve tactile materials before distant trees, sky and manuscript plates.
-  const arrival = ['grain','wood','weave','linen','slab','pave','print','carve','carveN','wall','facePaint','faceN','slabN','paveN','wallN','faces','madder','indigo','tree','sky','vine','palmette','birds']
-  const rank = (k) => (arrival.indexOf(k) + 1) || 100
+  const arrival = [
+    'grain',
+    'wood',
+    'patinaN',
+    'weave',
+    'linen',
+    'slab',
+    'pave',
+    'print',
+    'carve',
+    'carveN',
+    'wall',
+    'facePaint',
+    'faceN',
+    'slabN',
+    'paveN',
+    'wallN',
+    'faces',
+    'madder',
+    'indigo',
+    'tree',
+    'sky',
+    'vine',
+    'palmette',
+    'birds',
+  ]
+  const rank = (k) => arrival.indexOf(k) + 1 || 100
   refinements.sort((a, b) => rank(a) - rank(b))
-  async function refine() {
-    await pool(refinements, async (key) => {
-      try {
-        const original = await loader.loadAsync(surfaceURL(maps[key]))
-        const target = tex[key]
-        target.dispose()
-        target.image = original.image
-        target.needsUpdate = true
-        renderer.initTexture(target)
-        await new Promise((resolve) => setTimeout(resolve, 16))
-      } catch (e) {
-        console.warn('Keeping the opening texture', key, e)
-      }
-    })
+  // Let the 8K stream start after the surfaces underfoot. Page illustrations
+  // and distant scenery may still be loading on another connection.
+  const foreground = new Set([
+    'wood',
+    'woodN',
+    'patinaN',
+    'linen',
+    'linenN',
+    'weave',
+    'grain',
+    'slab',
+    'wall',
+    'pave',
+    'print',
+    'carve',
+    'faces',
+  ])
+  const upgraded = new Set()
+  async function refine(near) {
+    await pool(
+      refinements.filter((k) => foreground.has(k) === near),
+      async (key) => {
+        try {
+          if (upgraded.has(key)) return
+          const original = await loader.loadAsync(surfaceURL(maps[key]))
+          // A slower base map must never overwrite an already resident GPU map.
+          if (upgraded.has(key)) return
+          const target = tex[key]
+          target.dispose()
+          target.image = original.image
+          target.needsUpdate = true
+          renderer.initTexture(target)
+          await new Promise((resolve) => setTimeout(resolve, 16))
+        } catch (e) {
+          console.warn('Keeping the opening texture', key, e)
+        }
+      },
+    )
   }
   // Each gzip stream contains one texture, already flipped with a complete mip chain.
   // Validate each block span before handing it to WebGL.
@@ -333,7 +460,7 @@ export async function resources(renderer, report, first) {
     t.wrapS = t.wrapT = T.RepeatWrapping
     return t
   }
-  async function high(ready, lightweight) {
+  async function high(lightweight) {
     if (navigator.connection?.saveData) return
     const limit = renderer.capabilities.maxTextureSize
     const mobile = document.documentElement.classList.contains('handheld')
@@ -386,6 +513,7 @@ export async function resources(renderer, report, first) {
         // Keep object identity for the rigged clothes, awnings and map uniforms.
         const target = tex[key]
         target.dispose()
+        upgraded.add(key)
         target.copy(t)
         target.isCompressedTexture = !!t.isCompressedTexture
         target.needsUpdate = true
@@ -396,7 +524,7 @@ export async function resources(renderer, report, first) {
         console.warn('Using base texture', key, e)
       }
     }
-    if (complete) ready(compact ? 'Compact textures' : astc ? 'GPU textures' : 'Full textures')
+    if (complete) return compact ? 'Compact textures' : astc ? 'GPU textures' : 'Full textures'
   }
   return { tex, mat, shade, bounced, high, details, refine, prepare }
 }

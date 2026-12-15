@@ -2,7 +2,7 @@ import * as T from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { v, clamp, mix, smooth, dice } from './geometry.js'
 
-export function heavens(scene, tex, renderer, clock) {
+export function heavens(scene, tex, renderer, clock, world) {
   const sun = new T.DirectionalLight(),
     hemi = new T.HemisphereLight(),
     fog = (scene.fog = new T.FogExp2(0xffdfbf, 0.009))
@@ -25,6 +25,7 @@ export function heavens(scene, tex, renderer, clock) {
     skyTone: { value: fogColor },
     dusk: night,
     seconds: clock,
+    vessel: { value: new T.Vector3() },
   }
   const sky = new T.Mesh(
     new T.SphereGeometry(400, 48, 24),
@@ -65,7 +66,7 @@ export function heavens(scene, tex, renderer, clock) {
   const waterShader = {
     uniforms: Reflector.ReflectorShader.uniforms,
     vertexShader: vertex,
-    fragmentShader: `uniform sampler2D tDiffuse,slope;uniform vec3 sunRay,sunTint,skyTone;uniform float seconds,dusk;
+    fragmentShader: `uniform sampler2D tDiffuse,slope;uniform vec3 sunRay,sunTint,skyTone,vessel;uniform float seconds,dusk;
  varying vec4 vUv;varying vec3 at;
  void main(){
  vec3 eye=normalize(cameraPosition-at);float d=length(cameraPosition-at);
@@ -76,8 +77,20 @@ export function heavens(scene, tex, renderer, clock) {
  n+=.23*(texture2D(slope,p*.12-vec2(t,.1*t)).xy-.5);
  n+=vec2(sin(p.x*5.3+t*32.+3.*p.y),cos(p.y*4.1+t*20.+p.x))*.09;
  n*=mix(.31,.055,smoothstep(2.,49.,d))*(at.z>50.?1.72:.58);
+ // Short capillary waves cross the wind swell. Keep their highlights
+ // confined to the near field where the screen can resolve them.
+ float nearby=1.-smoothstep(4.,23.,d);
+ n+=nearby*.074*(texture2D(slope,at.xz*vec2(1.27,1.69)-t*vec2(.7,1.85)).xy-.5);
+ if(at.z>50.) {
+   vec2 delta=at.xz-vessel.xy;
+   vec2 bow=delta+vec2(0.,3.51);
+   float dist=length(bow);
+   float crest=sin(dist*11.9-seconds*4.35+sin(delta.x*2.1));
+   float ring=(1.-smoothstep(.26,4.95,dist))*(.018+.045*vessel.z);
+   n+=bow/max(.01,dist)*ring*crest;
+ }
  vec3 normal=normalize(vec3(n.x,1.,n.y));
- float fr=pow(max(0.,1.-dot(eye,normal)),3.);
+ float fr=pow(clamp(1.-dot(eye,normal),0.,1.),3.);
  vec2 coord=vUv.xy/vUv.w; vec2 dx=n*vec2(.064,.18);
  vec3 reflection=texture2D(tDiffuse,clamp(coord+dx,.002,.998)).rgb;
  vec3 base=vec3(.028,.155,.15)*(1.-.87*dusk)*(.72+n.x*1.7);
@@ -154,6 +167,12 @@ export function heavens(scene, tex, renderer, clock) {
   let prev = -100
   const tempColor = new T.Color()
   function light(hour, force = false) {
+    const boat = world.boats[0].position
+    glass.vessel.value.set(
+      boat.x,
+      boat.z,
+      world.journey >= 1 || world.preview ? 0 : clamp(world.pull || 0),
+    )
     let i = 1
     while (hour > colors[i][0] && i < colors.length - 1) i++
     const a = colors[i - 1],

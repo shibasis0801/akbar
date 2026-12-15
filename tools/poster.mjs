@@ -14,6 +14,11 @@ try {
     viewport: { width: 1600, height: 900 },
     reducedMotion: 'reduce',
   })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text().slice(0, 450))
+  })
   await page.goto('http://127.0.0.1:' + server.address().port)
   await page.waitForSelector('#title.live')
   await page.evaluate(() => sikri.engine.stream())
@@ -29,6 +34,7 @@ try {
     { w, h },
   )
   const bytes = Buffer.from(jpeg, 'base64')
+  assert.deepEqual(errors, [])
   assert.ok(bytes.length > 75000)
   await writeFile('public/art/' + file + '.jpg', bytes)
   console.log('Captured', file, w, h, bytes.length)
