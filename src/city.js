@@ -1,5 +1,8 @@
 import * as T from 'three'
 import { Batch, PI, TAU, dice, col, v, clamp, sin, cos, at, grid } from './geometry.js'
+import { pigeons } from './pigeons.js'
+import { gamesCourt } from './court.js'
+import { ornament } from './ornament.js'
 import { market } from './market.js'
 
 export function buildCity(scene, m, world) {
@@ -563,6 +566,7 @@ export function buildCity(scene, m, world) {
     for (let j of [-1, 1])
       for (let k of [-1, 1]) b.wood.cyl(14 + 2.45 * j, 0.382, z + k * 0.49, 0.051, 0.07, 0.75, 0xb28558)
     for (let j = 0; j < 5; j++) {
+      if (s > 0 && j === 2) continue
       let x = 11.98 + j * 0.715
       const key = ['horse', 'audience', 'babur', 'building', 'debate'][j]
       b.plain.box(x, 0.856, z, 0.55, 0.017, 0.816, white)
@@ -676,6 +680,28 @@ export function buildCity(scene, m, world) {
     } else tree(x, z, h)
   }
   b.plain.box(0, -1.46, 93, 210, 2.88, 24, 0x958057)
+  flush()
+  b = start()
+  clocks.push(pigeons(scene, world))
+  gamesCourt({ world, b, clocks, start, scene })
+  ornament({
+    b,
+    block,
+    pad,
+    band,
+    eave,
+    arch,
+    pillar,
+    shade,
+    kiosk,
+    dome,
+    prop,
+    ring,
+    rug,
+    tree,
+    clocks,
+    world,
+  })
   flush()
   b = start()
   const batch = () => b

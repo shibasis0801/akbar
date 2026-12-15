@@ -9,6 +9,8 @@
     "test": "node tools/check.mjs",
     "deploy": "npm run build && wrangler deploy",
     "benchmark": "node tools/view.mjs",
+    "activities": "node tools/activities.mjs",
+    "poster": "node tools/poster.mjs",
     "format": "prettier --write --single-quote --no-semi --print-width 104 'src/**/*.js' 'tools/*.mjs' public/game.css package.json index.html"
   },
   "dependencies": {

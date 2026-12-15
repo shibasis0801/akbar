@@ -1,9 +1,11 @@
 import * as T from 'three'
 import { Batch, v, dice, PI, TAU, sin, cos, clamp } from '../geometry.js'
 import { citizen, rigged, portrait, simplify } from './cast.js'
+import { addTrade, trade } from './trade.js'
 import { shadow, pose, clips, jointAt, bone } from './rig.js'
 import { expressions, expressive, eyeContact } from './expression.js'
 
+const fract = (x) => x - Math.floor(x)
 export function company(scene, m, world, time) {
   const tailors = [
     ['court', 0x397779],
@@ -54,7 +56,7 @@ export function company(scene, m, world, time) {
     for (let i = 0; i < 4; i++) {
       const z = 32.6 + i * 4.73
       if (!(s < 0 && i === 2)) add([1, 5, 2, 0][i], s * 5.08, z - 0.22, (s * PI) / 2, 'gesture')
-      if (!(s < 0 && i === 1)) add([2, 1, 4, 9][i], s * 2.44, z + 0.63, -s * 1.23, 'stand')
+      if (!(s < 0 && i === 1)) add([2, 1, 4, s < 0 ? 9 : 10][i], s * 2.44, z + 0.63, -s * 1.23, 'stand')
     }
   }
   const gathering = (x, z, num, radius) => {
@@ -90,15 +92,19 @@ export function company(scene, m, world, time) {
   ])
     gathering(x, z, n, 1.05)
   const walks = []
-  function walk(x, z, dx, dz, count) {
+  function walk(x, z, dx, dz, count, cargo = 0) {
     for (let i = 0; i < count; i++) {
+      const wardrobe = [3, 1, 2, 5, 4, 9, 0, 10, 11][Math.floor(r() * 9)]
       const p = add(
-        [3, 1, 2, 5, 4, 9, 0, 10, 11][Math.floor(r() * 9)],
+        x === -1.36 ? [2, 5, 9, 11][i] : x === 0.42 ? [1, 10, 3, 4][i] : wardrobe,
         x,
         z,
         0,
         i % 2 ? 'walk' : 'stroll',
       )
+      if (cargo && i % 3 !== 1) p.cargo = cargo
+      if (x === 0.42 && i % 2 === 0) p.cargo = 1
+      if (x === -1.36 && i % 2) p.cargo = 2
       walks.push({ p, x, z, dx, dz, offset: (i + r() * 0.5) / count, len: Math.hypot(dx, dz) })
     }
   }
@@ -113,6 +119,10 @@ export function company(scene, m, world, time) {
   walk(-32, 22, 0, -25, 3)
   walk(-39, 2, 20, 0, 2)
   const drummer = add(3, -4.25, 55, 0, 'explain', 'drummer', 0.987)
+  const patrons = addTrade({ world, add, walk, gathering })
+  const carriers = trade(scene, m, actors)
+  world.population = actors.length
+  world.walkers = walks.length
   const speakers = {
     Yusuf: 'voice',
     Karim: 'printer',
@@ -132,8 +142,8 @@ export function company(scene, m, world, time) {
     Traveller: 'guest',
   }
   const control = {
-    declare: 'attribute vec4 track; uniform float chronos; varying float finery;\n',
-    slot: 'float rigSlot=track.x; float rigPhi=track.y; finery=track.z;',
+    declare: 'attribute vec4 track; uniform float chronos; varying float finery; varying float dye;\n',
+    slot: 'float rigSlot=track.x; float rigPhi=track.y; finery=track.z; dye=track.y;',
     before: '',
   }
   const uniforms = (s) => {
@@ -202,12 +212,21 @@ export function company(scene, m, world, time) {
     camera.updateMatrixWorld()
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     frustum.setFromProjectionMatrix(matrix)
+    patrons(t)
+    carriers.clear()
     for (const { p, x, z, dx, dz, offset, len } of walks) {
       const c = clips[p.loop]
       const s = (offset * 2 + (t * (c.stride / c.seconds) * p.scale) / len) % 2
       p.x = x + dx * (1 - Math.abs(s - 1))
       p.z = z + dz * (1 - Math.abs(s - 1))
-      p.a = Math.atan2(-dx, -dz) + (s > 1 ? PI : 0)
+      const turn = Math.min(0.12, 0.34 / len)
+      const reverse = clamp((s - 1) / turn + 0.5) * clamp((2 - s) / turn + 0.5) + clamp(0.5 - s / turn)
+      p.a = Math.atan2(-dx, -dz) + PI * reverse + 0.058 * cos(0.91 * t + p.seed)
+      if (c.stride) {
+        const lane = Math.min(0.172, len * 0.004) * sin(0.59 * t + p.seed)
+        p.x += (lane * dz) / len
+        p.z -= (lane * dx) / len
+      }
       if (Math.abs(dx) < 0.5 && Math.abs(x) > 0.21) p.x += s > 1 ? 0.31 : -0.31
       if (Math.abs(dz) < 0.1) p.z += s > 1 ? 0.34 : -0.34
       if (x === 0 && world.hour > 0.68) {
@@ -221,7 +240,8 @@ export function company(scene, m, world, time) {
         for (const obstacle of [world.player, all.voice, world.cart.position]) {
           const diffX = p.x - obstacle.x,
             diffZ = p.z - obstacle.z
-          const distance = obstacle === world.cart.position ? 1.48 : 0.76
+          const distance =
+            obstacle === world.cart.position ? 1.48 : obstacle === world.player ? 1.07 : 0.78
           if (Math.abs(diffZ) > distance || Math.abs(diffX) > distance) continue
           const side = Math.abs(dx) < Math.abs(dz) ? 'x' : 'z'
           const offset = p[side] - obstacle[side]
@@ -246,15 +266,20 @@ export function company(scene, m, world, time) {
               ? [-2.33, 35.16, PI]
               : [-6.19, 56.2, -1.41]
     ;[voice.x, voice.z, voice.a] = spot
-    for (const [p, i] of [
-      [voice, 1],
-      [all.boatman, 0],
-    ]) {
-      if (p.z > 51) {
-        p.y = 0.146 + world.boats[i].position.y
-        if (i === 0) p.z = world.boats[0].position.z - 1.81
-      } else p.y = 0
-    }
+    voice.y = voice.z > 51 ? 0.142 + world.boats[1].position.y : 0
+    const boat = world.boats[0]
+    Object.assign(
+      all.boatman,
+      world.journey === 1
+        ? { x: -1.81, y: 0, z: 49.95, a: 1.25, loop: 'gesture' }
+        : {
+            x: boat.position.x + 0.09,
+            y: boat.position.y + 0.19,
+            z: boat.position.z + 2.8,
+            a: 0,
+            loop: 'stand',
+          },
+    )
     const drummerSpot =
       world.hour > 0.69
         ? [-1.72, -0.52, 3.97]
@@ -281,19 +306,47 @@ export function company(scene, m, world, time) {
     haul.loop = world.tie && world.haul < 1 ? 'stroll' : 'stand'
     for (const group of groups) for (const mesh of group) mesh.count = 0
     shade.count = 0
+    let present = 0
     for (const p of actors) {
+      if (
+        p.absent ||
+        (world.match && Math.abs(p.x) < 5.32 && Math.abs(p.z + 21.3) < 5) ||
+        (world.job && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 1.11)
+      )
+        continue
+      if (p.launch) {
+        const boat = world.boats[p.launch],
+          d = p.bow ? -2.04 : 1.36
+        p.x = boat.position.x + sin(boat.rotation.y) * d
+        p.z = boat.position.z + cos(boat.rotation.y) * d
+        p.y = boat.position.y + (p.bow ? 0.146 : 0.134)
+        p.a = boat.rotation.y + (p.bow ? PI : 0)
+      }
+      present++
+      // Cull the crowd behind the two solid gate piers when looking up the lane.
+      // Keep figures near either edge so that arms and loads can enter the opening.
+      const eye = camera.position
+      if (eye.z > 31 && eye.y < 2.9 && p.z < 25 && p.y < 4.8) {
+        const part = (eye.z - 27.6) / (eye.z - p.z)
+        const x = Math.abs(eye.x + (p.x - eye.x) * part)
+        const margin = 0.22 + part * 0.77
+        if (x > 2.74 + margin && x < 6.86 - margin) continue
+      }
       body.position.set(p.x, p.y, p.z)
-      body.rotation.y = p.a
-      body.scale.setScalar(p.scale)
+      body.rotation.y =
+        p.a + (p.loop === 'walk' || p.loop === 'stroll' ? 0 : 0.085 * cos(t * 0.67 + p.seed))
+      const width = p.scale * (0.942 + 0.13 * fract(p.seed))
+      body.scale.set(width, p.scale, width)
       const d = body.position.distanceTo(camera.position)
       if (
         d > 78 ||
-        (d < 3 && (p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2 < 0.31 ** 2)
+        (d < 3 && (p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2 < 0.52 ** 2)
       )
         continue
-      sphere.center.set(p.x, 0.84, p.z)
+      sphere.center.set(p.x, p.y + 0.84, p.z)
       const show = frustum.intersectsSphere(sphere)
-      const mesh = groups[p.k][!show ? 2 : d < 9 ? 0 : d < 26 ? 1 : 2],
+      if (!show && d > 16 && (camera.position.z > 50 || p.z > 22 || Math.abs(p.x) > 25)) continue
+      const mesh = groups[p.k][!show ? 2 : d < 5.7 ? 0 : d < 22 ? 1 : 2],
         track = mesh.geometry.attributes.track
       const clip = clips[p.loop],
         frame = clip.first + Math.floor((t * clip.rate + p.seed * 51) % clip.count)
@@ -301,20 +354,29 @@ export function company(scene, m, world, time) {
         mesh.count,
         frame,
         p.seed,
-        p.k === 7 ? 2 : tailors[p.k][0] === 'court' ? 1 : 0,
+        p.k === 7
+          ? 2
+          : tailors[p.k][0] === 'court'
+            ? 1
+            : !p.name && fract(p.seed * 1.72) > 0.49
+              ? 0.61
+              : 0,
         p.name === speaking || (p === voice && world.singing) ? 1 : p.name && speaking ? -1 : 0,
       )
       body.updateMatrix()
       mesh.setMatrixAt(mesh.count++, body.matrix)
+      if (p.cargo && d < 47) carriers.carry(p, frame, body.matrix)
       if (p === voice && world.taper?.visible) {
         jointAt(frame, bone.handR, world.taper.position).applyMatrix4(body.matrix)
         world.taper.position.y -= 0.055
       }
-      if (p.z < 51) {
+      if (p.z < 51 && !p.y) {
         body.matrix.elements[13] = Math.max(Math.abs(p.x), Math.abs(p.z)) < 4.5 ? 0.039 : 0.021
         shade.setMatrixAt(shade.count++, body.matrix)
       }
     }
+    carriers.commit()
+    world.present = present
     shade.instanceMatrix.needsUpdate = true
     for (const group of groups)
       for (const mesh of group) {

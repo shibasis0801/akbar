@@ -1,3 +1,5 @@
+import { workshop } from './workshop.js'
+import { waterfront } from './lake.js'
 import { evening } from './evening.js'
 import { balance } from './balance.js'
 import * as T from 'three'
@@ -112,28 +114,53 @@ export function market({
         prop('brass', x, 0.014, z, 0.57)
       } else {
         for (let j = 0; j < 4; j++) {
+          if (side < 0 && i === 1) continue
           for (let l = 0; l < 3 + (j % 2); l++) {
-            b.linen.box(
-              front,
-              0.875 + l * 0.152,
-              z + j * 0.83 - 1.28,
-              1.1,
-              0.161,
-              0.74,
-              dyes[(i + j * 2 + l) % 8],
-              [0, r() * 0.11, 0],
-            )
-            b.linen.cyl(
-              front - side * 0.473,
-              0.86 + l * 0.152,
-              z + j * 0.83 - 1.28,
-              0.085,
-              0.085,
-              0.723,
-              dyes[(i + j * 2 + l) % 8],
-              14,
-              [PI / 2, 0, 0],
-            )
+            // Each folded length has a rounded return, three exposed folds,
+            // a printed selvedge, and slight displacement from the stack.
+            const dye = dyes[(i + j * 2 + l) % 8],
+              h = 0.874 + l * 0.152,
+              Z = z + j * 0.83 - 1.28
+            const turn = r() * 0.096 - 0.048
+            for (const key of ['linen', 'print', 'gold']) b[key].frame(front, h, Z, turn)
+            for (let k = -1; k <= 1; k++) {
+              const x = 0.014 * cos(k * 2 + j + l),
+                y = 0.048 * k,
+                W = 0.724 + 0.024 * sin(3 * j + k + 2 * i)
+              b.linen.box(x, y, 0, 0.991, 0.048, W, col(dye, 1 + 0.12 * k))
+              for (const s of [-1, 1])
+                b.linen.cyl(0.494 * s + x, y, 0, 0.023, 0.023, W, col(dye, 1 + 0.12 * k), 10, [
+                  PI / 2,
+                  0,
+                  0,
+                ])
+            }
+            const fold = grid(16, 16, (u, t) => {
+              const a = u * PI
+              return [
+                -side * (0.46 + 0.107 * sin(a) + 0.005 * cos(t * 8 + l)),
+                0.075 * cos(a),
+                0.73 * (t - 0.5),
+                undefined,
+                t * 2.2,
+                u * 0.59,
+              ]
+            })
+            const fabric = (i + j + l) % 3 === 0 ? 'print' : 'linen'
+            b[fabric].add(fold, 0, 0, 0, 1, 1, 1, fabric === 'print' ? 0xfffbdb : dye, null, false)
+            for (const end of [-1, 1]) {
+              const dz = end * 0.312
+              for (const band of [0, 0.025]) {
+                const stitch = grid(14, 1, (u, t) => [
+                  -side * (0.462 + 0.108 * sin(u * PI) + 0.005 * cos((dz / 0.73 + 0.5) * 8 + l)),
+                  0.077 * cos(u * PI),
+                  dz - end * band + t * (band ? 0.006 : 0.013),
+                ])
+                b.linen.add(stitch, 0, 0, 0, 1, 1, 1, 0xfad889)
+                b.linen.box(0, 0.075, dz - end * band, 0.952, 0.003, band ? 0.006 : 0.015, 0xe9b657)
+              }
+            }
+            for (const key of ['linen', 'print', 'gold']) b[key].frame()
           }
         }
         panel(x + 1.5 * side, 1.72, z, 2.69, 2.33, 'carpet', (-side * PI) / 2)
@@ -145,6 +172,33 @@ export function market({
           ])
         }
         block(x + side, z, 0.61, 2.89)
+      }
+      // Tie-dyed skeins are suspended between front poles. Their short ends fray below the ties.
+      if (i === 3 || (i === 1 && side === 1)) {
+        const X = front - side * 0.57
+        b.wood.beam(v(X, 2.46, z - 1.93), v(X, 2.46, z + 1.93), 0.029, wood)
+        for (let j = 0; j < 6; j++) {
+          const Z = z + 0.64 + j * 0.215,
+            hue = dyes[(j + 2 * i) % 8],
+            height = 0.31 + 0.14 * sin(5 * j)
+          for (let p = 0; p < 5; p++) {
+            const reach = height + 0.012 * p
+            const g = new T.TorusGeometry(1, 0.087, 5, 22)
+            b.linen.add(
+              g,
+              X + 0.019 * sin(p),
+              2.465 - reach,
+              Z + 0.019 * cos(p),
+              0.057 + 0.001 * p,
+              reach,
+              0.064,
+              col(hue, 1 + 0.13 * p),
+              [0, PI * 0.5 + 0.1 * p, 0],
+              false,
+            )
+          }
+          b.gold.cyl(X, 2.44 - height * 0.48, Z, 0.067, 0.068, 0.022, brass, 12)
+        }
       }
       prop('wicker', x, 0.016, z + 1.33, 0.63)
       prop('brass', front, 0.01, z + 1.25, 0.43)
@@ -187,12 +241,88 @@ export function market({
     W.gold.cyl(0, 0, 0, 0.117, 0.117, 0.36, brass, 12, [0, 0, PI / 2])
     wheels.push(wheel)
   }
-  for (let j = 0; j < 11; j++) {
-    const q = j % 2 ? -1 : 1,
-      y = 0.98 + Math.floor(j / 2) * 0.326
-    C.linen.box(0.248 * q, y, 0, 0.561, 0.36, 1.83, dyes[(j % 3) + 1], [0, j * 0.015, 0.1 * cos(j)])
+  // Tightly rolled cloth, exposed spiral ends, wooden stays and rope under tension.
+  const bolt = [
+    [0, 3],
+    [1, 3],
+    [2, 3],
+    [3, 2],
+    [4, 1],
+  ]
+  const binding = 0xf0cc86
+  for (const [row, count] of bolt) {
+    for (let j = 0; j < count; j++) {
+      const y = 0.966 + row * 0.372,
+        x = (j - (count - 1) * 0.5) * 0.359
+      const D = 1.871 + 0.126 * sin(j + row * 1.7),
+        hue = dyes[(2 * row + 5 * j + 1) % 8]
+      const wrap = (row + j) % 4 === 1
+      C[wrap ? 'print' : 'linen'].cyl(x, y, 0, 0.187, 0.187, D, wrap ? 0xfff0bb : hue, 22, [
+        PI / 2,
+        0,
+        0,
+      ])
+      for (const s of [-1, 1]) {
+        for (const off of [0, 0.048, 0.067])
+          C.linen.cyl(
+            x,
+            y,
+            s * (D * 0.5 - 0.052 - off),
+            0.189,
+            0.189,
+            off ? 0.009 : 0.025,
+            binding,
+            22,
+            [PI / 2, 0, 0],
+          )
+        const z = s * D * 0.5
+        for (let n = 0; n < 6; n++)
+          C.linen.cyl(
+            x,
+            y,
+            z + s * (n * 0.0011 + 0.001),
+            0.186 - 0.026 * n,
+            0.186 - 0.026 * n,
+            0.002,
+            col(hue, n % 2 ? 0.56 : 1.16),
+            18,
+            [PI / 2, 0, 0],
+          )
+        C.wood.cyl(x, y, z + s * 0.01, 0.036, 0.036, 0.02, wood, 12, [PI / 2, 0, 0])
+        C.plain.cyl(x, y, z + s * 0.021, 0.025, 0.025, 0.004, 0x341804, 10, [PI / 2, 0, 0])
+      }
+    }
   }
-  for (const d of [-1, 1]) C.linen.box(0, 2.809, 0.57 * d, 1.097, 0.043, 0.068, 0x83522d)
+  for (const d of [-1, 1])
+    for (const s of [-1, 1]) {
+      const x = s * 0.602,
+        z = d * 0.805
+      C.wood.cyl(x, 1.395, z, 0.041, 0.038, 1.42, wood, 10)
+      C.gold.cyl(x, 2.091, z, 0.046, 0.044, 0.072, brass, 12)
+      for (let j = 0; j < 9; j++) C.linen.cyl(x, 1.817 + 0.023 * j, z, 0.056, 0.056, 0.021, binding, 10)
+      for (let m = -1; m <= 1; m++) {
+        const k = 0.482 * d + m * 0.027
+        C.linen.beam(v(0.61 * s, 0.71, k), v(0.546 * s, 1.785, k), 0.013, binding)
+        C.linen.beam(v(0.546 * s, 1.785, k), v(0.127 * s, 2.614, k), 0.013, binding)
+        C.linen.beam(v(0.127 * s, 2.614, k), v(0, 2.673, k), 0.013, binding)
+      }
+    }
+  for (const s of [-1, 1]) {
+    C.wood.box(0.649 * s, 1.364, 0, 0.064, 0.133, 2.21, 0xd59d5f)
+    for (let j = -4; j <= 4; j++) C.gold.egg(0.689 * s, 1.364, 0.223 * j, 0.013, 0.021, 0.021, brass)
+    const g = grid(32, 16, (u, t) => {
+      const fall = 0.26 * sin(PI * u)
+      return [
+        s * (0.699 + 0.034 * sin(u * 42 + t * 0.6)),
+        1.389 - fall - 0.352 * t + 0.012 * cos(u * 38 + t * 5),
+        1.77 * (u - 0.5),
+        undefined,
+        u * 2,
+        t,
+      ]
+    })
+    C.print.add(g, 0, 0, 0, 1, 1, 1, 0xffdaa9, null, false)
+  }
   world.cart = cart
   // A low awning sends the load out around the waterside of the stalls.
   const detour = new T.CatmullRomCurve3(
@@ -221,54 +351,9 @@ export function market({
   })
   // Weighing silver by the waterside.
   balance({ scene, b, start, block, clocks, world, wood, brass, r })
-  // Mooring steps and lateen boats.
-  for (let d of [-1, 1]) {
-    b.slab.box(26 * d, -0.188, 50.86, 47, 0.45, 0.53, 0xe3b298)
-    for (let j = 0; j < 6; j++) b.wood.cyl(d * (3.1 + j * 3), -0.2, 51, 0.146, 0.14, 1.71, wood)
-  }
-  const boats = []
-  for (let i = 0; i < 4; i++) {
-    const g = at(
-      scene,
-      [-0.13, -6, 9, -16][i],
-      0,
-      [55, 57, 56, 64][i],
-      i === 0 ? 0 : i === 1 ? 0.31 : 0.73,
-    )
-    boats.push(g)
-    const B = start(g)
-    for (let s of [-1, 1]) {
-      const hull = grid(40, 8, (u, f) => {
-        const a = u * 2 - 1
-        return [
-          s * (0.61 + 0.52 * f) * (1 - Math.pow(Math.abs(a), 2.5)),
-          -0.678 + f * 0.969 + Math.pow(a, 6) * 0.57,
-          a * 4,
-          undefined,
-          u * 3,
-          f,
-        ]
-      })
-      B.wood.add(hull, 0, 0, 0, 1, 1, 1, wood, null, false)
-      B.wood.box(s * 0.529, 0.16, 0, 0.12, 0.17, 5.9, wood)
-    }
-    for (let j = 0; j < 24; j++) {
-      const a = j / 12 - 1
-      B.wood.box(0, 0.045, a * 3.75, 1.93 * (1 - Math.abs(a) ** 2.5), 0.17, 0.307, wood)
-    }
-    if (i) {
-      B.wood.cyl(0, 2, 0, 0.065, 0.047, 4, wood)
-      tent(g, 0, 2.47, 0, 2.4, 4.11, 0.28, dyes[i])
-    }
-    for (let j = 0; j < 2; j++) prop('wicker', 0.46, 0.14, 1.1 + j * 0.78, 0.64, g)
-  }
-  world.boats = boats
-  clocks.push((t, dt) =>
-    boats.forEach((o, i) => {
-      o.rotation.z = 0.017 * sin(0.94 * t + i)
-      o.position.y = 0.057 * sin(1.39 * t + i)
-    }),
-  )
+  world.linen = mat.linen.map
+  workshop({ b, scene, start, block, clocks, world, prop })
+  waterfront({ scene, b, start, prop, world, clocks, block, shade, tent })
   // Twelve white tapers and moving pools of candle light.
   const flame = document.createElement('canvas')
   flame.width = flame.height = 96

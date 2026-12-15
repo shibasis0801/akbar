@@ -1,9 +1,13 @@
 import { places } from './story.js'
 const paths = {
+  gear: 'M4 7h8m4 0h4M4 17h3m4 0h9M16 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0M11 17a2 2 0 1 1-4 0a2 2 0 1 1 4 0',
+  left: 'm15 5-7 7 7 7',
+  right: 'm9 5 7 7-7 7',
   pause: 'M8 5v14M16 5v14',
   map: 'M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15M15 6v15',
   book: 'M12 6Q6 2 2 5v14q5-2 10 1 5-3 10-1V5q-5-3-10 1v14',
   pen: 'M4 21L17 4M6 18C7 7 11 3 21 2l-2 8-4 1 2 1c-2 4-4 5-11 6Z',
+  oar: 'M5 4l15 15M2 7l5-5m4 14 5-5 6 7-4 4z',
   sprint:
     'M14 4a1.55 1.55 0 1 0 3 0 1.55 1.55 0 1 0-3 0M6 12l2-4 5-1 3 5 4 .5M13 8l-3 6 5 2 1 6M3 20l5-1 2-5',
   phones: 'M3 14v-2a9 9 0 1 1 18 0v2M3 13q0-1 1-1h3v8H5q-2 0-2-2ZM21 13q0-1-1-1h-3v8h2q2 0 2-2Z',
@@ -54,8 +58,11 @@ export function settings(o, playing) {
  <p>8K renders at up to 7,680 pixels on the long edge. Auto adjusts the resolution to keep movement smooth.</p>
  </div><div><h3>Walking through Sikri</h3>
  <p><b>W A S D</b> to move, <b>Shift</b> to run, <b>Space</b> to jump and <b>C</b> to crouch. Click the scene to capture the mouse. You can also drag to look or use the arrow keys.</p>
+ <p>Row with <b>W</b>, steer with <b>A/D</b>, pull harder with <b>R</b> or step ashore with <b>E</b>. On the terrace, press <b>R</b> to call the pigeons. <b>N</b> toggles the painter’s route.</p>
+ <p>Hold right mouse to focus and scroll to zoom. <b>L</b> opens the flying camera. Use <b>Space / C</b> to rise or lower it.</p>
  <p><b>E</b> to interact, <b>F</b> to sketch, <b>B</b> for your book, <b>R</b> to tap the pulse. <b>M</b> opens the map, <b>T</b> changes the hour, <b>P</b> takes an 8K photograph, <b>G</b> shows frame times, <b>H</b> hides the display. <b>Esc</b> pauses or returns.</p>
- <p>On touch, move with the left circle and swipe to look. On a controller, use both sticks, A to act, X to sketch, Y for the map, B to back out, right trigger to run and Start to pause.</p>
+ <p>At a craft bench, press <b>E</b> when the pointer crosses gold. In the Pachisi court, <b>E</b> throws and <b>1 / 2</b> moves a counter. The map also leads to the terrace and workshop.</p>
+ <p>On touch, move with the left circle and swipe to look. Tap the oar for a stronger stroke. On a controller, use both sticks, A to act, X to sketch, Y for the map, B to back out, right trigger to run and Start to pause.</p>
  <div class="flow">${edge('fullscreen', 'Fullscreen')}${playing ? edge('photo', '8K photograph') : ''}</div></div></div>${back()}`
   )
 }
@@ -77,9 +84,10 @@ export function credits() {
 <p>Akbar’s ideal of <i>sulh-i kull</i>, peace with all, appears in the shared work of the court. The brothers’ private conversation concerns imperial discipleship, often called Din-i Ilahi. It was a personal commitment among a small circle.</p>
 <p>${link('https://www.vam.ac.uk/articles/the-arts-of-the-mughal-empire/', 'V&A · The imperial arts')} · ${link('https://searcharchives.bl.uk/catalog/032-003271913', 'British Library · Razmnama')} · ${link('https://www.cambridge.org/core/books/time-in-early-modern-islam/safavid-mughal-and-ottoman-empires/9D55F0A0262017473EC8A9A7ED86C508', 'Cambridge · Imperial piety')}</p>
 <p>${link('https://franpritchett.com/00litlinks/abulfazl/ain_1_1_18.html', 'Abu’l Fazl')} describes twelve candles and a singer at sunset. Yusuf, the music and the staging beside Anup Talao were created for this chapter.</p>
+<p>The cross of paving stones in the ${link('https://next.archnet.org/sites/6438', 'Pachisi Court')} inspired a short two-player race. The rules, location within the compressed city, pieces and scoring are inventions for this game. ${link('https://persian.packhum.org/text/000702051/6', 'Abu’l Fazl’s account of pigeons')} informed the flying display. The roost and flight paths are imagined.</p>
 <h3>Art & materials</h3>
 <p>The Metropolitan Museum of Art, Open Access (CC0). ${met(448530, 'Printed cotton')}, ${met(452310, 'animal carpet')}, ${met(451959, 'Babur receiving a visitor')}, ${met(448470, 'a court audience')} and ${met(451317, 'a Razmnama page')}. Some paintings postdate the setting and appear here as studies. Public domain images via Wikimedia Commons include ${link("https://commons.wikimedia.org/wiki/File:Jesuits_at_Akbar's_court.jpg", 'Nar Singh, attributed')} and ${link('https://commons.wikimedia.org/wiki/File:Balchand._Akbar_inspecting_construction_for_his_new_capital_Fatehpur_Sikri,_Akbarnama,_1603-5,_Chester_Beatty_Library.jpg', 'Balchand · The building of Sikri')}.</p>
-<p>Title illustration, painted map, carved frieze designs and four miniature figures created with OpenAI ImageGen. All playable spaces use real-time 3D geometry. The painter’s studies use your own view, with ink outlines, pigment colours and gold borders.</p>
+<p>Painted map, carved frieze designs and four miniature figures created with OpenAI ImageGen. The title opens on a live view of the playable city. A frame from the same camera covers loading. The painter’s studies use your own view, with ink outlines, pigment colours and gold borders.</p>
 <p>${link('https://polyhaven.com/license', 'Poly Haven · CC0')}. Amal Kumar, ${ph('red_sandstone_pavement', 'pavement')}, ${ph('red_sandstone_tiles', 'tiles')}, ${ph('red_sandstone_wall', 'masonry')} and ${ph('clay_plaster', 'plaster')}. These are material analogues. Greg Zaal and Jarod Guest, ${ph('kloppenheim_06_puresky', 'sky')}. Rob Tuytel and Rico Cilliers, ${ph('island_tree_01', 'Island Tree 01')} and ${ph('island_tree_02', '02')}. Dimitrios Savva and Rico Cilliers, ${ph('weathered_brown_planks', 'wood')}. Colormass and Rico Cilliers, ${ph('rough_linen', 'linen')}. Rico Cilliers, ${ph('brass_pot_01', 'brass pot')}. Kuutti Siitonen, ${ph('wicker_basket_01', 'basket')}. Oliver Harries, ${ph('food_pomegranate_01', 'pomegranate')} and ${ph('wooden_bowl_01', 'bowl')}.</p>
 <h3>Motion & sound</h3>
 <p>Adapted geometry, character shaders, animation, skin, tree views and audio processing from ${link('https://github.com/shibasis0801/konark', 'Konark · Landfall')}. ${link('https://static.makehumancommunity.org/mpfb/faq/can_i_sell_models.html', 'MakeHuman Community core assets')}, CC0. Facial movement from Mika Suominen’s ${link('https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html', 'Faceunits 01')} and Visemes 01.</p>
@@ -102,6 +110,7 @@ export function mapPage(player) {
     [76, 211],
     [477, 215],
     [118, 61],
+    [289, 117],
   ]
   const ink = places
     .map(([name], i) => {

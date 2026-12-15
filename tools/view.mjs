@@ -49,7 +49,8 @@ try {
       sikri.options.quality = mode
       sikri.engine.size()
     }, mode)
-    await go({ i })
+    if (i < 0) await page.evaluate(() => sikri.act('sail'))
+    else await go({ i })
     const sample = await page.evaluate(async (i) => {
       const { engine, world } = sikri,
         p = world.player
@@ -77,9 +78,14 @@ try {
         calls: r.calls,
       }
     }, i)
-    console.log(mode, i === 4 ? 'panning pool' : 'market walk', JSON.stringify(sample))
+    console.log(
+      mode,
+      i < 0 ? 'lake approach' : i === 4 ? 'panning pool' : 'market walk',
+      JSON.stringify(sample),
+    )
     if (mode === '7680' && i === 4) assert.deepEqual(sample.buffer, [7680, 4320])
   }
+  await bench('7680', -1)
   await bench('7680', 4)
   await bench('7680', 0)
   await bench('3840', 4)
@@ -92,7 +98,7 @@ try {
     sikri.options.quality = '3840'
     sikri.engine.size()
   })
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 11; i++) {
     await go({ i, hour: 0.185 })
     console.log(i, await page.locator('#hint').textContent())
     await screen('stop-' + i)
@@ -100,12 +106,18 @@ try {
   await go({ i: 4, hour: 0.81, x: 0, z: 5.92, yaw: 0.12, pitch: 0.057 })
   await page.keyboard.press('h')
   await screen('lights')
-  await go({ i: 4, hour: 0.81, x: 12.94, z: 15.4, yaw: 0.89, pitch: 0.09 })
+  await go({ i: 4, hour: 0.807, x: 12.16, z: 14.88, yaw: 0.866, pitch: 0.078 })
+  await page.evaluate(() => {
+    sikri.act('camera')
+    sikri.act('hide')
+    Object.assign(sikri.world.player, { y: 3.86, pitch: 0.026 })
+    sikri.world.zoom = 1.31
+  })
   await screen('reflect')
   const [sunset] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('p')])
   await sunset.saveAs('work/Evening-8K.jpg')
   await page.waitForTimeout(2750)
-  await go({ i: 4, hour: 0.131, x: 11.56, z: 15.38, yaw: 0.81, pitch: 0.075 })
+  await go({ i: 4, hour: 0.131, x: 11.56, z: 14.7, yaw: 0.81, pitch: 0.075 })
   await screen('dawn')
   const [photo] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('p')])
   await photo.saveAs('work/Sikri-8K.jpg')

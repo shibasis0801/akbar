@@ -7,7 +7,7 @@ const W = 1320,
     [103, 591, 361, 660],
     [520, 680, 734, 538],
   ]
-const panels = ['#184959', '#832b25', '#273964', '#4a5b39']
+const panels = ['#184959', '#832b25', '#273964', '#4a5b39', '#172359']
 const images = {}
 export async function paintings() {
   for (const src of ['figures', 'print']) {
@@ -208,6 +208,17 @@ export async function compose(canvas, art, onChange) {
           81,
           51,
         )
+    }
+    if (art.gild) {
+      const goldDust = dice(741)
+      for (let j = 0; j < 1720; j++) {
+        const u = goldDust(),
+          v = goldDust() ** 3
+        const a = j % 2 ? x + w * u : x + (j % 4 ? w - v * 46 : v * 46)
+        const b = j % 2 ? y + (j % 4 === 1 ? h - v * 95 : v * 89) : y + h * u
+        const d = 0.7 + goldDust() * 3.25
+        box(a, b, d, d * 0.73, j % 3 ? '#e0b157' : '#fee7a7')
+      }
     }
     if (art.subject >= 0) subject(art.subject, art.x, art.y, art.scale)
     if (art.signed && art.subject !== 0) subject(0, art.x >= 670 ? 307 : 1001, 1280, 205)

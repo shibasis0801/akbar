@@ -18,6 +18,7 @@ export function heavens(scene, tex, renderer, clock) {
     tone = new T.Color(),
     fogColor = new T.Color(),
     night = { value: 0 }
+  tex.airLight = { sun: { value: dir }, tint: { value: tone } }
   const glass = {
     sunRay: { value: dir },
     sunTint: { value: tone },
@@ -42,7 +43,7 @@ export function heavens(scene, tex, renderer, clock) {
  vec3 c=texture2D(clouds,st).rgb;
  float h=clamp(p.y,0.,1.),dotSun=max(dot(p,sunRay),0.);
  float f=smoothstep(.0,.3,h);
- c=mix(skyTone,c*vec3(.97,1.18,1.4)*1.34*(1.-.95*dusk)+.012,f);
+ c=mix(skyTone,c*vec3(.92,1.09,1.27)*1.18*(1.-.95*dusk)+.012,f);
  c=mix(c,skyTone*(.28+.58*dotSun)+c*.48,3.3*dusk*(1.-dusk)*(1.-smoothstep(.2,.7,h)));
  c+=sunTint*(pow(dotSun,6.)*.42+pow(dotSun,98.)*.68+pow(dotSun,1400.)*2.+18.*smoothstep(.99991,.99997,dotSun));
  vec2 star=vec2(atan(p.z,p.x)*312.,asin(p.y)*312.);
@@ -70,17 +71,21 @@ export function heavens(scene, tex, renderer, clock) {
  vec3 eye=normalize(cameraPosition-at);float d=length(cameraPosition-at);
  vec2 p=at.xz*vec2(.20,.57);float t=seconds*.018;
  vec2 n=texture2D(slope,p*.42+t).xy+texture2D(slope,p.yx*.77-t*.8).yx-1.;
+ n+=vec2(sin(p.y*14.+2.2*sin(p.x*3.4+p.y*6.3+seconds*.47)-seconds*1.8),cos(p.y*11.3+p.x*1.91+seconds*1.33+2.1*sin(p.x*4.6-seconds*1.1)))*.154;
+ n+=.46*(texture2D(slope,p.yx*vec2(.37,.24)-t).xy-.5);
  n+=.23*(texture2D(slope,p*.12-vec2(t,.1*t)).xy-.5);
  n+=vec2(sin(p.x*5.3+t*32.+3.*p.y),cos(p.y*4.1+t*20.+p.x))*.09;
- n*=mix(.25,.045,smoothstep(2.,49.,d));
+ n*=mix(.31,.055,smoothstep(2.,49.,d))*(at.z>50.?1.72:.58);
  vec3 normal=normalize(vec3(n.x,1.,n.y));
  float fr=pow(max(0.,1.-dot(eye,normal)),3.);
  vec2 coord=vUv.xy/vUv.w; vec2 dx=n*vec2(.064,.18);
  vec3 reflection=texture2D(tDiffuse,clamp(coord+dx,.002,.998)).rgb;
- vec3 base=vec3(.022,.136,.121)*(1.-.87*dusk)*(.72+n.x*1.7);
+ vec3 base=vec3(.028,.155,.15)*(1.-.87*dusk)*(.72+n.x*1.7);
  vec3 c=mix(base,reflection*vec3(.81,.95,.91),.29+.56*fr);
  float spec=pow(max(0.,dot(reflect(-eye,normal),sunRay)),650.);
  c+=spec*sunTint*7.;
+ c+=vec3(.077,.067,.046)*max(0.,n.y)*max(0.,n.y*6.)*(1.-dusk);
+ c+=sunTint*pow(max(0.,dot(reflect(-eye,normal),sunRay)),76.)*.22;
  c=mix(c,skyTone,smoothstep(55.,210.,d));
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>
@@ -116,11 +121,15 @@ export function heavens(scene, tex, renderer, clock) {
     water.onBeforeRender = function (r, s, c) {
       if (c.userData.mirror) return
       const dt = clock.value - last
-      if (!water.forceUpdate && dt >= 0) {
+      if (!water.forceUpdate && dt > 0) {
+        // The pool only occupies a thin strip beyond the market gate at street level.
+        // Keep its ripple shader live and reuse the projected reflection between updates.
+        if (z === 0 && c.position.z > 31 && c.position.y < 2.9 && dt < 0.115) return
         if (dt < 0.06 && c.matrixWorld.equals(previous)) return
         if (dt < 0.027 && (z === 0 ? Math.abs(c.position.z) > 25 : Math.abs(c.position.z - 51) > 12))
           return
       }
+      water.forceUpdate = false
       previous.copy(c.matrixWorld)
       last = clock.value
       const other = waters.find((o) => o !== water)
@@ -135,7 +144,7 @@ export function heavens(scene, tex, renderer, clock) {
     waters.push(water)
   }
   const colors = [
-    [0, 0xffca87, 3.15, 0xffe9d6, 0xe6a676, 1.42, 0xffdfaf, 0.0098],
+    [0, 0xffba71, 3.68, 0xffecd5, 0xffbd84, 1.61, 0xffce91, 0.0115],
     [0.31, 0xffe3b2, 3.9, 0xe4efff, 0xffbb91, 1.51, 0xffe9d2, 0.0078],
     [0.56, 0xffdeb0, 4.4, 0xe1ebfa, 0xffbd91, 1.44, 0xffe4c8, 0.0085],
     [0.79, 0xffab59, 2.95, 0xfbd5cd, 0xf59c7a, 1.11, 0xffaf6a, 0.0103],
@@ -156,8 +165,9 @@ export function heavens(scene, tex, renderer, clock) {
     const setting = smooth(0.585, 0.78, hour)
     dir
       .set(
-        mix(Math.cos(angle), -0.32, setting),
-        0.295 +
+        mix(Math.cos(angle) * (0.147 + 0.853 * smooth(0.03, 0.23, hour)), -0.587, setting),
+        0.072 +
+          0.223 * smooth(0.06, 0.24, hour) +
           0.91 * Math.sin(Math.min(1, hour / 0.86) * Math.PI) -
           0.234 * setting +
           0.39 * smooth(0.85, 0.97, hour),

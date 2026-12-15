@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { jobs } from './commission.js'
+import { lens } from './camera.js'
 import { buildCity } from './city.js'
 import { heavens, air } from './light.js'
 import { resources } from './materials.js'
@@ -58,9 +60,26 @@ export async function engine(canvas, world, options, report) {
     return [canvas.width, canvas.height]
   }
   function view() {
-    const p = world.player
+    const p = world.preview || world.player
     camera.position.set(p.x, p.y ?? 1.632, p.z)
     camera.rotation.set(p.pitch, p.yaw, p.roll || 0, 'YXZ')
+    lens(camera, world, p)
+    if (world.match) {
+      const height = Math.max(7.12, 5.05 / camera.aspect)
+      camera.position.set(0.001, height, -19.9)
+      camera.lookAt(0, 0.02, -20.28)
+    }
+    if (world.job) {
+      const j = jobs[world.job.id]
+      camera.position.set(...j.eye)
+      const look = new T.Vector3(...j.target)
+      if (camera.aspect < 0.93)
+        camera.position
+          .sub(look)
+          .multiplyScalar(Math.min(1.55, 0.9 / camera.aspect))
+          .add(look)
+      camera.lookAt(look)
+    }
     if (world.weigh) {
       const distance = Math.max(1.18, 1.19 / camera.aspect)
       camera.position.set(-9.4, 1.85, 33.44 + distance)

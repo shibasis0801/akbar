@@ -17,11 +17,14 @@ export function controls(canvas, world, options, api) {
     ignoreEscape = 0
   const reset = () => {
     held.clear()
+    world.focus = 1
     right = left = null
     a = b = 0
     knob.style.transform = ''
   }
   const actions = {
+    KeyL: 'camera',
+    KeyN: 'guide',
     KeyE: 'act',
     KeyR: 'beat',
     KeyF: 'sketch',
@@ -39,6 +42,20 @@ export function controls(canvas, world, options, api) {
   }
   function key(e) {
     if (!api.playing()) {
+      if (!e.repeat && $('match')) {
+        if (e.code === 'KeyE' && $('match').querySelector('[data-action=throw]')) {
+          api.act('throw')
+          return
+        }
+        if (e.code === 'Digit1' || e.code === 'Digit2') {
+          api.act(e.code === 'Digit1' ? 'piece-0' : 'piece-1')
+          return
+        }
+      }
+      if (!e.repeat && e.code === 'KeyE' && document.querySelector('[data-action=strike]')) {
+        api.act('strike')
+        return
+      }
       if (e.code === 'Escape' && e.target?.tagName === 'SELECT') e.target.blur()
       if (!e.repeat && /^Digit[1-3]$/.test(e.code) && $('tilt'))
         api.act('weight-' + (Number(e.code[5]) - 1))
@@ -53,12 +70,14 @@ export function controls(canvas, world, options, api) {
     e.preventDefault()
     held.add(e.code)
     if (e.repeat) return
+    if (world.photo && ['KeyC', 'Space'].includes(e.code)) return
     if (actions[e.code]) api.act(actions[e.code])
   }
   document.addEventListener('keydown', key)
   document.addEventListener('keyup', (e) => held.delete(e.code))
   function look(x, y, speed) {
     const p = world.player
+    speed /= world.photo ? world.zoom : world.focus || 1
     p.yaw -= x * options.sensitivity * speed
     p.pitch = bound(p.pitch - y * options.sensitivity * speed, 1.46)
   }
@@ -84,8 +103,12 @@ export function controls(canvas, world, options, api) {
   })
   canvas.addEventListener('pointerdown', (e) => {
     if (!api.playing()) return
+    if (e.button === 2) {
+      world.focus = world.focusLevel || 2.1
+      return
+    }
     if (locked) {
-      api.act(e.button === 2 ? 'sketch' : 'act')
+      api.act('act')
       return
     }
     right = e.pointerId
@@ -101,6 +124,15 @@ export function controls(canvas, world, options, api) {
     dy = e.clientY
   })
   canvas.addEventListener('contextmenu', (e) => e.preventDefault())
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (!api.playing() || !(world.photo || world.focus > 1)) return
+      e.preventDefault()
+      api.act(e.deltaY < 0 ? 'closer' : 'wider')
+    },
+    { passive: false },
+  )
   function move(e) {
     const r = joy.getBoundingClientRect()
     const x = (e.clientX - r.x - r.width / 2) / (0.38 * r.width),
@@ -119,6 +151,7 @@ export function controls(canvas, world, options, api) {
     if (e.pointerId === left) move(e)
   }
   const lift = (e) => {
+    if (e.button === 2 || !e.buttons) world.focus = 1
     if (e.pointerId === left) {
       left = null
       a = b = 0
@@ -186,6 +219,12 @@ export function controls(canvas, world, options, api) {
     return {
       x: down('KeyD') - down('KeyA') + a + ax,
       z: down('KeyW') - down('KeyS') + b + ay,
+      up:
+        down('Space') -
+        down('KeyC') +
+        (pad && api.playing()
+          ? Number(pad.buttons[7]?.pressed || 0) - Number(pad.buttons[6]?.pressed || 0)
+          : 0),
       run: run || fast || down('ShiftLeft') || down('ShiftRight'),
     }
   }

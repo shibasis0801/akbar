@@ -12,9 +12,22 @@
       name="description"
       content="Walk the streets of Fatehpur Sikri as an apprentice painter. A single day in the Mughal capital, yours to draw."
     />
-    <meta property="og:image" content="https://akbar.shibasis.dev/art/dawn.webp" />
+    <meta property="og:image" content="https://akbar.shibasis.dev/art/court.jpg" />
     <link rel="icon" href="/seal.svg" />
-    <link rel="preload" as="image" href="/art/dawn.webp" fetchpriority="high" />
+    <link
+      rel="preload"
+      as="image"
+      href="/art/court.jpg"
+      media="(aspect-ratio > 1/1)"
+      fetchpriority="high"
+    />
+    <link
+      rel="preload"
+      as="image"
+      href="/art/court-tall.jpg"
+      media="(max-aspect-ratio: 1/1)"
+      fetchpriority="high"
+    />
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/cinzel-500.woff2" />
     <link rel="stylesheet" href="/game.css" />
   </head>
@@ -22,29 +35,29 @@
     <canvas id="game" aria-label="Sikri, three-dimensional first person view"></canvas>
     <div id="lens"></div>
     <section id="title">
-      <div class="painting"></div>
+      <div class="poster"></div>
       <div class="veil"></div>
-      <div id="goldDust"></div>
       <div id="titleActions" class="actions">
-        <button data-action="sound" aria-label="Sound" title="Sound" class="round"></button
-        ><button
+        <button data-action="sound" aria-label="Sound" title="Sound" class="round"></button>
+        <button
           class="round"
-          data-icon="full"
-          aria-label="Fullscreen"
-          title="Fullscreen"
-          data-action="fullscreen"
+          data-action="settings"
+          data-icon="gear"
+          aria-label="Settings"
+          title="Settings"
         ></button>
       </div>
       <main id="front">
-        <div class="seal"><i></i><img src="/seal.svg" alt="" /><i></i></div>
+        <div class="seal"><img src="/seal.svg" alt="" /> Fatehpur Sikri <i></i> 1580s</div>
         <h1>Akbar</h1>
         <div class="subtitle">A Day in Sikri</div>
         <div class="start">
-          <button class="imperial" id="begin" data-action="begin"><span>Begin journey</span></button>
-          <div class="links">
-            <button data-action="settings">Settings</button><i></i
-            ><button data-action="credits">Credits</button>
-          </div>
+          <button id="begin" data-action="begin">
+            <span>Begin journey</span
+            ><svg viewBox="0 0 26 16"><path d="M1 8H24M17 1L24 8L17 15" /></svg>
+          </button>
+          <button data-action="explore">Explore on foot</button>
+          <button data-action="camera">Photo mode</button>
         </div>
         <div id="progress" hidden>
           <div id="loadlabel">Preparing your folio</div>
@@ -52,8 +65,19 @@
           <small></small>
         </div>
       </main>
-      <div class="foot"><span data-icon="phones"></span> Headphones recommended</div>
-      <div class="era">Fatehpur Sikri <i></i> 1580s</div>
+      <div class="foot">
+        <button id="replay" data-action="sail" hidden>Replay lake arrival</button><i class="divider"></i
+        ><button data-action="credits">Sources &amp; credits</button><i></i
+        ><span>Mouse to look &nbsp; · &nbsp; Esc to pause</span>
+      </div>
+      <div id="views">
+        <button data-action="prevView" aria-label="Previous view" data-icon="left"></button>
+        <div aria-live="polite">
+          <small>Explore from</small><strong id="vPlace"></strong><em id="vTime"></em>
+          <div id="dots"></div>
+        </div>
+        <button data-action="nextView" aria-label="Next view" data-icon="right"></button>
+      </div>
     </section>
     <div id="hud" hidden>
       <div id="zone" class="fade"><em></em><strong></strong></div>
@@ -81,6 +105,14 @@
         ></button>
       </div>
       <div id="guide"></div>
+      <div id="compass" hidden><i></i><span></span></div>
+      <div id="objective" hidden><small></small><strong></strong><span></span></div>
+      <button id="flock" data-action="beat" hidden><kbd>R</kbd> Fly pigeons</button>
+      <div id="photoTools" hidden>
+        <button data-action="lower">−</button><button data-action="rise">+</button
+        ><button data-action="zoom" id="zoom">1×</button><button data-action="photo">Save 8K</button
+        ><button data-action="camera">Exit</button>
+      </div>
       <div id="reticle"></div>
       <div id="dialog" hidden><strong></strong><span></span></div>
       <div id="hint" hidden></div>

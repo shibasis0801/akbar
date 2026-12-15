@@ -1,3 +1,4 @@
+import { tracery } from './ornament.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { v, clamp } from './geometry.js'
@@ -51,6 +52,7 @@ export async function resources(renderer, report) {
       report(++count / Object.keys(maps).length)
     }),
   )
+  tex.jali = tracery()
   const ambient = document.createElement('canvas')
   ambient.width = ambient.height = 1536
   const ctx = ambient.getContext('2d')
@@ -71,6 +73,8 @@ export async function resources(renderer, report) {
     m.onBeforeCompile = function (s, r) {
       prev.call(this, s, r)
       s.uniforms.floorOcclusion = { value: ao }
+      s.uniforms.glareDir = tex.airLight.sun
+      s.uniforms.glareColor = tex.airLight.tint
       s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', lightPass)
       s.vertexShader =
         'varying vec3 room;\n' +
@@ -85,7 +89,7 @@ export async function resources(renderer, report) {
      #include <project_vertex>`,
         )
       s.fragmentShader =
-        'uniform sampler2D floorOcclusion; varying vec3 room;\n' +
+        'uniform sampler2D floorOcclusion; uniform vec3 glareDir,glareColor; varying vec3 room;\n' +
         s.fragmentShader.replace(
           '#include <aomap_fragment>',
           `
@@ -93,7 +97,15 @@ export async function resources(renderer, report) {
      float roomShade=texture2D(floorOcclusion,(room.xz+vec2(64.,60.))/128.).r;
      float shade=mix(.12+.88*roomShade,1.,smoothstep(.15,6.,room.y));
      reflectedLight.indirectDiffuse*=vec3(shade,shade*.98,shade*.94);
-     reflectedLight.directDiffuse*=.68+.32*shade;
+     reflectedLight.directDiffuse*=.71+.29*shade;
+     // More dust is visible in the light towards a low sun, especially across water.
+     if(glareDir.y<.56) {
+       vec3 r=room-cameraPosition;
+       float shine=max(0.,dot(normalize(r),glareDir));
+       shine*=shine; shine*=shine; shine*=shine; shine*=shine;
+       float range=smoothstep(5.,55.,length(r));
+       reflectedLight.indirectDiffuse+=glareColor*range*shine*vec3(.174,.19,.18)*(1.-smoothstep(.23,.56,glareDir.y));
+     }
    `,
         )
     }
@@ -117,6 +129,7 @@ export async function resources(renderer, report) {
     'building',
     'horse',
     'tree',
+    'jali',
   ]) {
     const opts = { vertexColors: true, roughness: 0.84, side: T.DoubleSide }
     if (tex[key]) opts.map = tex[key]
@@ -126,6 +139,7 @@ export async function resources(renderer, report) {
         { carve: 1.16, pave: 0.75, slab: 0.46, wall: 0.59 }[key],
       )
     }
+    if (key === 'jali') opts.alphaTest = 0.34
     if (key === 'tree') opts.alphaTest = 0.45
     if (key === 'gold') {
       opts.metalness = 0.47

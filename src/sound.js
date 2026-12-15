@@ -165,6 +165,38 @@ export function score(world, options) {
   }
   function foley(what) {
     if (!c) return
+    if (what === 'whistle') {
+      for (const t of [c.currentTime, c.currentTime + 0.27]) {
+        const o = c.createOscillator(),
+          g = gain(out, 0)
+        o.frequency.setValueAtTime(1117, t)
+        o.frequency.exponentialRampToValueAtTime(1710, t + 0.107)
+        o.frequency.exponentialRampToValueAtTime(1425, t + 0.215)
+        g.gain.linearRampToValueAtTime(0.056, t + 0.062)
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.241)
+        o.connect(g)
+        o.start(t)
+        o.stop(t + 0.25)
+      }
+      return
+    }
+    if (what === 'oar') {
+      const n = c.createBufferSource(),
+        f = c.createBiquadFilter(),
+        g = gain(out, 0.105)
+      n.buffer = noise
+      n.playbackRate.value = 0.37 + Math.random() * 0.075
+      f.type = 'bandpass'
+      f.Q.value = 0.75
+      f.frequency.setValueAtTime(580, c.currentTime)
+      f.frequency.exponentialRampToValueAtTime(1860, c.currentTime + 0.36)
+      n.connect(f)
+      f.connect(g)
+      g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.59)
+      n.start()
+      thud(0.084, 0.05, 128)
+      return
+    }
     if (what === 'rope' && bank.wood) {
       const n = c.createBufferSource()
       n.buffer = bank.wood

@@ -62,7 +62,7 @@ export function portrait(s, m) {
   s.uniforms.portraits = { value: m.tex.faces }
   s.uniforms.weave = { value: m.tex.linenform }
   s.fragmentShader =
-    `varying float finery;uniform sampler2D portraits,weave;
+    `varying float finery;varying float dye;uniform sampler2D portraits,weave;
   float fleshy=0.,tressy=0.,strandLean=0.;vec3 strandAlong=vec3(0.,1.,0.);
   // The directions in which the two texture coordinates grow across a surface.
   mat3 surfaceFrame(vec3 at,vec3 n,vec2 uv){
@@ -93,6 +93,19 @@ export function portrait(s, m) {
     float loomBand=smoothstep(.88,.94,fract(st.y*3.2))*smoothstep(.3,.7,sin(st.x*160.));
     cloth*=mix(1.,warpSlub,.65*seen)*(1.+seen*(thread.b-.5)*.58);
     cloth*=mix(vec3(1.),vec3(1.09,1.02,.89),loomBand*.28*seen);
+    if(part<.5&&finery<1.5) {
+      // Each wearer has their own dye bath, woven stripe spacing and border.
+      float key=fract(5.193*dye);
+      float brightness=dot(vColor.rgb,vec3(.23,.65,.12));
+      vec3 bath=key<.2?vec3(.085,.37,.44):key<.4?vec3(.56,.133,.051):key<.6?vec3(.26,.194,.382):key<.8?vec3(.953,.527,.138):vec3(.37,.469,.185);
+      float amount=fract(dye*1.741);
+      vec3 yarn=mix(vColor.rgb,bath*(.162+1.1*brightness),amount*.81);
+      cloth*=yarn/max(vColor.rgb,vec3(.0001));
+      float lines=18.+floor(key*7.);
+      float rib=abs(fract((st.x+.13*st.y)*lines)-.5);
+      float stripe=(1.-smoothstep(.018,.062,rib))*(1.-smoothstep(.08,.44,fwidth(st.x*lines)));
+      cloth*=1.+.49*stripe*step(.44,fract(dye));
+    }
     // Sprigs in repeat on the fitted court coats, fading to the ground at distance.
     if(finery>.5 && part<.5){
       vec2 repeatUV=st*vec2(13.,10.);
@@ -103,7 +116,7 @@ export function portrait(s, m) {
       float rim=1.-smoothstep(.009,.028,abs(d-.35+.044*cos(6.*angle)));
       float coverage=1.-smoothstep(.08,.41,length(fwidth(repeatUV)));
       vec3 threadHue=finery>1.5?vec3(.82,.36,.093):vec3(1.,.71,.26);
-      cloth=mix(cloth,threadHue,coverage*(.73*sprig+.46*rim));
+      cloth+=coverage*(.73*sprig+.46*rim)*threadHue*min(vec3(6.),1./max(vColor.rgb,vec3(.05)))*.32;
     }
     vec2 p=st*vec2(8192.,4096.);
     float pores=fract(52.982*fract(dot(floor(p),vec2(.06711,.00584))));

@@ -76,6 +76,8 @@ export function evening({ scene, start, clocks, world, spriteMap }) {
     for (const z of [-10.3, -5, 5, 10.3]) positions.push([15.2 * s, z, 0.35])
     for (const x of [-5.3, 5.3]) positions.push([x, s * 25.6, 0.61])
   }
+  const floorCount = positions.length
+  positions.push(...world.windowLights)
   const lamps = start(),
     n = positions.length,
     mat = new T.Object3D()
@@ -114,13 +116,20 @@ export function evening({ scene, start, clocks, world, spriteMap }) {
       depthWrite: false,
       toneMapped: false,
     }),
-    n,
+    floorCount,
   )
   for (const mesh of [flame, halos, spill]) {
     mesh.frustumCulled = false
     scene.add(mesh)
   }
-  positions.forEach(([x, z, h], i) => {
+  positions.forEach(([x, z, h, window], i) => {
+    if (window) {
+      mat.position.set(x, h, z)
+      mat.scale.set(0.159, 0.152, 0.159)
+      mat.updateMatrix()
+      flame.setMatrixAt(i, mat.matrix)
+      return
+    }
     lamps.gold.cyl(x, 0.038, z, 0.114, 0.058, 0.076, gold, 14)
     lamps.gold.cyl(x, h / 2, z, 0.026, 0.024, h - 0.079, 0xd29546)
     lamps.gold.egg(x, h * 0.69, z, 0.047, 0.05, 0.047, gold)
@@ -136,15 +145,17 @@ export function evening({ scene, start, clocks, world, spriteMap }) {
     spill.setMatrixAt(i, mat.matrix)
   })
   clocks.push((t, dt, camera) => {
-    const level = clamp((world.hour - 0.747) * 11)
+    const level = Math.max(clamp((world.hour - 0.701) * 12), clamp((0.071 - world.hour) * 14))
     halos.visible = flame.visible = spill.visible = level > 0
     if (level <= 0) return
     spill.material.opacity = level * 0.53
     halos.material.opacity = level
     mat.quaternion.copy(camera.quaternion)
-    positions.forEach(([x, z, h], i) => {
+    positions.forEach(([x, z, h, window], i) => {
       mat.position.set(x, h + 0.042, z)
-      mat.scale.setScalar(1.36 + 0.18 * cos(t * 9 + i) + 0.086 * sin(16 * t + i * 3.4))
+      mat.scale.setScalar(
+        (window ? 3.78 : 1.36) + 0.18 * cos(t * 9 + i) + 0.086 * sin(16 * t + i * 3.4),
+      )
       mat.updateMatrix()
       halos.setMatrixAt(i, mat.matrix)
     })

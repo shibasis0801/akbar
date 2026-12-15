@@ -199,7 +199,7 @@ try {
   await wait(500)
   await page.reload()
   await page.waitForSelector('#begin')
-  assert.equal(await page.innerText('#begin'), 'CONTINUE')
+  assert.equal(await page.innerText('#begin'), 'Continue')
   await click('begin')
   await page.locator('#hud').waitFor({ state: 'visible', timeout: 50000 })
   await press('b')

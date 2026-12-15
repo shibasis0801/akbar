@@ -1,4 +1,8 @@
 import { clamp, sin, cos, mix } from './geometry.js'
+import { emptyBoard, throwShells, playTurn } from './court.js'
+import { commission, lead, jobs, pulse, perform } from './commission.js'
+import { cross } from './lake.js'
+import { views, shot, fly } from './camera.js'
 import { controls } from './input.js'
 import { score } from './sound.js'
 import { places, times, area, encounter, hourName, readings } from './story.js'
@@ -42,11 +46,12 @@ const options = {
   volume: 0.78,
   mute: false,
   captions: true,
+  guide: true,
   motion: true,
   stats: false,
   ...load('settings', {}),
 }
-const player = { x: -0.29, z: 67.32, y: 1.72, yaw: 0.072, pitch: 0.067 }
+const player = { x: -0.118, z: 72.96, y: 1.62, yaw: 0, pitch: 0.014 }
 const world = {
   terrace: false,
   hour: 0.024,
@@ -58,6 +63,23 @@ const world = {
   speaking: '',
   journey: 0,
   haul: 0,
+}
+let viewpoint = 0,
+  movieTime = 0,
+  lastView = -1,
+  restore = null
+const glide = !matchMedia('(prefers-reduced-motion: reduce)').matches
+function titleView(change = 0) {
+  viewpoint = (viewpoint + views.length + change) % views.length
+  const view = views[viewpoint]
+  $('vPlace').textContent = places[view.i][0]
+  $('vTime').textContent = view.time
+  $('dots').innerHTML = views
+    .map((_, i) => '<i class="' + (i === viewpoint ? 'on' : '') + '"></i>')
+    .join('')
+  movieTime = 0
+  shot(world, viewpoint)
+  if (game) game.draw(movieTime, 0, true)
 }
 const audio = score(world, options)
 let game,
@@ -93,6 +115,7 @@ let targetHour = null,
   avg = 0,
   frames = [],
   lastPerf = 0
+titleView()
 const overlay = $('overlay'),
   title = $('title'),
   hud = $('hud'),
@@ -111,20 +134,9 @@ function soundIcon() {
   b.setAttribute('aria-label', options.mute ? 'Turn on sound' : 'Mute sound')
 }
 soundIcon()
-if (saved) $('begin').querySelector('span').textContent = 'Continue'
-for (let i = 0; i < 45; i++) {
-  const n = document.createElement('i')
-  n.style.cssText =
-    'left:' +
-    Math.random() * 92 +
-    '%;top:' +
-    Math.random() * 100 +
-    '%;animation-delay:-' +
-    Math.random() * 16 +
-    's;animation-duration:' +
-    (8 + Math.random() * 12) +
-    's'
-  $('goldDust').append(n)
+if (saved) {
+  $('begin').querySelector('span').textContent = 'Continue'
+  $('replay').hidden = false
 }
 function toast(text, duration = 2600) {
   $('notification').textContent = text
@@ -133,7 +145,7 @@ function toast(text, duration = 2600) {
   notifyTO = setTimeout(() => $('notification').classList.remove('on'), duration)
 }
 function persist() {
-  if (!started || player.z > 51) return
+  if (!started || player.z > 51 || world.photo) return
   store('journey', {
     terrace: world.terrace,
     x: player.x,
@@ -144,10 +156,13 @@ function persist() {
     tie: world.tie,
     print: world.print,
     visits: world.visits,
+    exhibited: world.exhibited,
+    board: world.board,
     haul: world.haul,
   })
 }
 function rememberArt() {
+  world.signed = !!art?.signed
   if (!store('folio', art)) toast('Storage is full. Download the page to keep it.')
 }
 function beginEngine() {
@@ -163,6 +178,12 @@ function beginEngine() {
             : 'First light on the lake'
       progress.querySelector('small').textContent = Math.round(n * 100) + '%'
     })
+    if (mode === 'title') {
+      game = instance
+      game.size(options.quality === '7680' ? '3840' : options.quality)
+      game.draw(movieTime, 0, true)
+      title.classList.add('live')
+    }
     return instance
   })
   engineTask.catch(() => {})
@@ -206,7 +227,7 @@ function resume(lock = true) {
   if (lock) controller.lock()
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
-async function begin() {
+async function begin(entry = 'begin') {
   if (mode !== 'title' || menu) return
   mode = 'loading'
   document.querySelector('.start').hidden = true
@@ -214,6 +235,9 @@ async function begin() {
   audio.open()
   try {
     game = await beginEngine()
+    const preview = world.preview
+    world.preview = null
+    world.hour = 0.024
     if (saved) {
       skipBoat()
       Object.assign(player, {
@@ -230,7 +254,34 @@ async function begin() {
         print: saved.print,
         visits: saved.visits || [],
         haul: saved.haul || 0,
+        board: saved.board,
+        exhibited: saved.exhibited && !!art?.signed,
       })
+    }
+    world.signed = !!art?.signed
+    if (entry === 'sail') replayLake()
+    if (world.exhibited)
+      world.hang(art).catch(() => {
+        world.exhibited = false
+      })
+    if (entry === 'explore' || entry === 'camera') {
+      if (entry === 'explore') options.guide = false
+      const v = views[viewpoint],
+        [, x, z, yaw, pitch] = places[v.i]
+      skipBoat()
+      world.terrace = v.i === 9
+      Object.assign(player, { x, z, yaw, pitch, y: world.terrace ? 18.03 : 1.64 })
+      world.hour = v.hour
+      if (entry === 'camera') {
+        startFlight()
+        Object.assign(player, preview)
+        world.zoom = (innerWidth > innerHeight ? 63 : 75) / preview.fov
+        if (innerWidth < innerHeight) {
+          player.yaw = preview.portrait[0]
+          player.pitch = preview.portrait[1]
+          world.zoom = 75 / preview.portrait[2]
+        }
+      }
     }
     if (options.quality === '7680' && game.max < 7680)
       options.quality = game.max >= 3840 ? '3840' : '1920'
@@ -243,7 +294,7 @@ async function begin() {
     progress.hidden = true
     document.querySelector('.start').hidden = false
     tipUntil = now + 21
-    if (!saved) say('start')
+    if (world.photo) photoUI()
     setdim(false)
     const chart = new Image()
     chart.src = '/art/map.webp'
@@ -272,7 +323,7 @@ function panel(name, html, kind = '', returnTo = '') {
   hud.hidden = true
   overlay.innerHTML = '<div class="sheet ' + kind + '">' + html + '</div>'
   overlay.scrollTop = 0
-  if (name !== 'tie' && name !== 'weigh') audio.suspend()
+  if (!['craft', 'tie', 'weigh', 'pachisi'].includes(name)) audio.suspend()
 }
 function pause() {
   if (!started) return
@@ -281,12 +332,15 @@ function pause() {
     heading('A Day in Sikri', locationName() + '  ·  ' + hourName(world.hour)) +
       '<div class="menu">' +
       button('resume', 'Resume', 'Esc') +
+      button('guide', options.guide ? 'Hide the painter’s route' : 'Follow the painter’s route', 'N') +
       button('book', 'Sketchbook', 'B') +
       button('map', 'Map of Sikri', 'M') +
       button('wait', 'Change the hour', 'T') +
+      button('camera', world.photo ? 'Leave photo mode' : 'Photo mode', 'L') +
       button('photo', 'Take a photograph', '8K') +
       button('settings', 'Settings & controls') +
       button('credits', 'Sources & credits') +
+      button('sail', 'Replay the lake crossing') +
       button('home', 'Return to title') +
       '</div><div class="flow">' +
       edge('reset', 'Start a new day') +
@@ -294,6 +348,15 @@ function pause() {
   )
 }
 function goBack() {
+  if (menu === 'pachisi') {
+    world.match = false
+    persist()
+    return resume()
+  }
+  if (menu === 'craft') {
+    world.job = null
+    return resume()
+  }
   if (world.weigh) world.weigh = null
   if (playing()) {
     pause()
@@ -332,10 +395,34 @@ function zone(force = false) {
   }
   $('zone').classList.toggle('fade', now - lastZone > 5.2)
 }
+function replayLake() {
+  if (world.photo) endFlight()
+  clearConversation()
+  controller.reset()
+  targetHour = null
+  low = false
+  vx = vz = vy = altitude = 0
+  Object.assign(world, {
+    journey: 0,
+    hour: 0.024,
+    terrace: false,
+    stroke: 0,
+    drift: 0,
+    pull: 0,
+    oar: 0,
+    castOff: now,
+  })
+  Object.assign(player, { x: -0.118, z: 72.96, y: 1.62, yaw: 0, pitch: 0.014, roll: 0 })
+  world.boats[0].position.set(0, 0, 71.42)
+  tipUntil = now + 21
+  zone(true)
+}
 function skipBoat() {
   world.journey = 1
   Object.assign(player, { x: -0.72, z: 49.59, yaw: 0, pitch: 0.06, y: 1.64, roll: 0 })
-  world.boats[0].position.z = 55
+  world.boats[0].position.set(0, 0, 55.18)
+  world.stroke = 0
+  world.pull = 0
 }
 function clearConversation() {
   actionKey = ''
@@ -349,6 +436,8 @@ function clearConversation() {
   cooldown = -25
 }
 function travel(i) {
+  if (world.photo) endFlight()
+  targetHour = null
   const [name, x, z, yaw, pitch] = places[i]
   if (player.z > 51) skipBoat()
   world.terrace = i === 9
@@ -482,10 +571,146 @@ function interact() {
         '</div>',
       'choice',
     )
+  } else if (jobs[id] && !(id === 'printer' && world.print)) startJob(id)
+  else if (id === 'gift') {
+    if (world.exhibited) return book()
+    if (!art?.signed) return
+    world
+      .hang(art)
+      .then((shown) => {
+        if (!shown) return
+        world.exhibited = true
+        persist()
+        say('gift')
+        audio.foley('page')
+        Object.assign(player, { yaw: Math.atan2(player.x - 18.38, player.z - 27.43), pitch: 0.04 })
+      })
+      .catch(() => toast('The page could not be displayed. Reopen your book to try again.'))
   } else if (id === 'silver') weigh()
+  else if (id === 'pachisi') matchPanel()
   else if (id === 'ceremony') ceremony()
   else if (id === 'book') book()
   else say(id)
+}
+function matchPanel() {
+  world.match = true
+  clearConversation()
+  const board = (world.board ??= emptyBoard())
+  const marker = (k) => (board.steps[k] === 36 ? 'home' : board.steps[k] + '/36')
+  const piece = (k) =>
+    board.steps[k] === 36
+      ? ''
+      : edge('piece-' + k, (k === 0 ? 'One dot' : 'Two dots') + '  ·  ' + marker(k))
+  const choices = board.winner
+    ? edge('again', 'Play again')
+    : board.roll
+      ? piece(0) + piece(1)
+      : edge('throw', 'Throw cowries')
+  const text = board.roll
+    ? 'Move a red counter ' + board.roll + (board.roll === 1 ? ' space' : ' spaces')
+    : board.winner === 1
+      ? 'Red wins'
+      : board.winner === 2
+        ? 'Blue wins'
+        : 'Pachisi'
+  panel(
+    'pachisi',
+    '<div id="match"><div class="eyebrow">Turn ' +
+      (board.turns + 1) +
+      ' &nbsp; · &nbsp; Red ' +
+      marker(0) +
+      ' &nbsp; ' +
+      marker(1) +
+      '</div><h2>' +
+      text +
+      '</h2><p>' +
+      board.note +
+      '</p><div class="flow">' +
+      choices +
+      edge('rules', 'Rules') +
+      back('Leave') +
+      '</div><p id="rules" hidden>Pick a red counter by the dots on top. Each throw advances one counter. Land on blue to send it back to the start. Stars are safe. Both counters must travel 36 spaces. Extra steps count toward home.</p></div>',
+    'choice',
+  )
+  audio.open()
+}
+function startJob(id) {
+  clearConversation()
+  const j = jobs[id]
+  world.job = { id, start: now, count: 0, misses: 0, hit: -99, last: -99, cycle: -1 }
+  panel(
+    'craft',
+    heading(j.verb, j.name) +
+      '<div id="gauge"><div></div><i></i></div><p id="beathelp">Press as the pointer crosses the gold.</p><div class="flow">' +
+      edge('strike', j.verb + (touch ? '' : '   ·   E')) +
+      back('Leave') +
+      '</div>',
+    'choice',
+  )
+  audio.open()
+}
+function strike() {
+  const a = world.job
+  if (!a || a.finished) return
+  const result = perform(a, now),
+    j = jobs[a.id]
+  if (result === 'wait') return
+  if (result === 'miss') {
+    audio.foley('step')
+    $('beathelp').textContent = 'Just outside. Try the next pass.'
+    return
+  }
+  audio.foley(a.id === 'dye' ? 'oar' : a.id === 'printer' ? 'rope' : 'coin')
+  $('beathelp').textContent =
+    result === 'done' ? j.reward : a.count + ' of ' + j.beats + '  ·  Keep going'
+  if (result === 'done') a.finished = now
+}
+function jobFrame(dt) {
+  const a = world.job
+  now += dt
+  const { value, zone } = pulse(a, now)
+  $('gauge').children[0].style.width = zone * 100 + '%'
+  $('gauge').children[1].style.left = 50 + value * 50 + '%'
+  game.draw(now, dt)
+  audio.tick(0)
+  if (!a.finished || now - a.finished < 0.69) return
+  world.job = null
+  resume(false)
+  say(a.id)
+  if (art && !art.signed) {
+    if (a.id === 'dye') art.palette = 4
+    if (a.id === 'grind') art.gild = true
+    rememberArt()
+  }
+  toast(jobs[a.id].reward)
+  persist()
+}
+function guideHUD() {
+  const goal = options.guide && commission(world, art)
+  const panel = $('objective'),
+    needle = $('compass')
+  panel.hidden = !goal
+  hud.classList.toggle('guided', !!goal)
+  if (!goal) {
+    needle.hidden = true
+    return
+  }
+  const [name, right, angle] = lead(world, goal, now)
+  const label = hourName(world.hour) + ' · ' + locationName()
+  if (panel.children[0].textContent !== label) panel.children[0].textContent = label
+  if (panel.children[1].textContent !== name) panel.children[1].textContent = name
+  let hint = right
+  if (right === 'F') hint = touch ? 'Tap the brush' : 'Press F to draw'
+  if (right === 'B') hint = touch ? 'Open the book' : 'Open your book with B'
+  if (right === 'E') hint = touch ? 'Tap below' : 'Press E'
+  if (right === 'R') hint = touch ? 'Tap the bird' : 'Press R'
+  if (panel.children[2].textContent !== hint) panel.children[2].textContent = hint
+  needle.hidden = angle == null
+  if (angle != null) {
+    needle.children[0].style.left = clamp(50 + angle * 46, 1, 99) + '%'
+    needle.children[1].textContent = Math.abs(angle) > 1.06 ? (angle > 0 ? '›' : '‹') : ''
+    needle.children[1].style.left = angle > 0 ? '106%' : '-9%'
+  }
 }
 function makeGuide() {
   if (!options.captions || !game || !world.people) return ''
@@ -525,16 +750,29 @@ function prompt() {
     $('hint').hidden = !label
     $('hint').innerHTML = label ? '<button data-action="act"><kbd>E</kbd>' + label + '</button>' : ''
   }
-  const guide = makeGuide()
-  $('guide').textContent = guide
+  $('flock').hidden = !world.terrace || !dialog.hidden
+  if (touch && $('run').dataset.boat !== String(player.z > 51)) {
+    $('run').dataset.boat = String(player.z > 51)
+    $('run').innerHTML = icon(player.z > 51 ? 'oar' : 'sprint')
+    $('run').setAttribute('aria-label', player.z > 51 ? 'Pull hard' : 'Run')
+  }
+  guideHUD()
+  const guide = $('compass').hidden ? makeGuide() : ''
+  if ($('guide').textContent !== guide) $('guide').textContent = guide
   if (touch) $('controlsHint').textContent = ''
   else {
     const n =
-      now < tipUntil
-        ? '<kbd>WASD</kbd> Walk &nbsp; <kbd>F</kbd> Sketch &nbsp; <kbd>M</kbd> Map' +
-          (!document.pointerLockElement ? '<br>Click to look around' : '')
-        : ''
-    if ($('controlsHint').innerHTML !== n) $('controlsHint').innerHTML = n
+      player.z > 51
+        ? '<kbd>W</kbd> Row &nbsp; <kbd>A D</kbd> Steer &nbsp; <kbd>R</kbd> Pull hard'
+        : now < tipUntil
+          ? '<kbd>WASD</kbd> Walk &nbsp; <kbd>F</kbd> Sketch &nbsp; <kbd>M</kbd> Map' +
+            (!document.pointerLockElement ? '<br>Click to look around' : '')
+          : ''
+    const hints = n
+    if ($('controlsHint').dataset.value !== hints) {
+      $('controlsHint').dataset.value = hints
+      $('controlsHint').innerHTML = hints
+    }
   }
 }
 function setTime(i) {
@@ -611,6 +849,7 @@ function book() {
           [1, 'Vermilion'],
           [2, 'Lapis'],
           [3, 'Leaf green'],
+          ...(world.visits.includes('dye') ? [[4, 'Reva’s indigo']] : []),
         ],
         art.palette,
       ) +
@@ -623,6 +862,17 @@ function book() {
         ],
         art.layout,
       ) +
+      (world.visits.includes('grind')
+        ? select(
+            'gild',
+            'Ground gold',
+            [
+              [1, 'Dust the edges'],
+              [0, 'None'],
+            ],
+            Number(art.gild || 0),
+          )
+        : '') +
       (world.visits.includes('silver')
         ? select(
             'silver',
@@ -702,7 +952,8 @@ async function sketch() {
       y: 1240,
       scale: 426,
       crop: 0.5,
-      palette: 0,
+      palette: world.visits.includes('dye') ? 4 : 0,
+      gild: world.visits.includes('grind'),
       layout: 0,
       silver: world.visits.includes('silver') ? 1 : 0,
       border: world.print ? 1 : 0,
@@ -733,9 +984,38 @@ async function photograph() {
     busy = false
   }
 }
+function startFlight() {
+  restore = { ...player }
+  world.photo = true
+  world.zoom = 1
+  player.roll = 0
+  clearConversation()
+  controller.reset()
+}
+function endFlight() {
+  world.photo = false
+  Object.assign(player, restore)
+  restore = null
+  controller.reset()
+  photoUI()
+}
+function photoUI() {
+  $('controlsHint').dataset.value = 'refresh'
+  hud.classList.toggle('photo', !!world.photo)
+  $('photoTools').hidden = !world.photo
+  $('zoom').textContent = Number(world.zoom.toFixed(1)) + '×'
+  $('controlsHint').innerHTML = touch
+    ? ''
+    : 'Fly <kbd>WASD</kbd> &nbsp; Rise <kbd>Space</kbd> &nbsp; Lower <kbd>C</kbd><br> Zoom <kbd>Wheel</kbd> &nbsp; Hide controls <kbd>H</kbd>'
+}
 function act(which) {
   if (!which) return
-  if (which === 'begin') return begin()
+  if (!started && (which === 'nextView' || which === 'prevView')) {
+    titleView(which === 'nextView' ? 1 : -1)
+    beginEngine()
+    return
+  }
+  if (!started && ['begin', 'explore', 'camera', 'sail'].includes(which)) return begin(which)
   if (which === 'autoRetry') {
     options.quality = 'auto'
     store('settings', options)
@@ -747,6 +1027,30 @@ function act(which) {
     return
   }
   if (menu === 'recover') return
+  if (menu === 'pachisi' && ['again', 'throw', 'piece-0', 'piece-1', 'rules'].includes(which)) {
+    if (which === 'rules') {
+      $('rules').hidden = !$('rules').hidden
+      return
+    }
+    if (which === 'again') world.board = emptyBoard()
+    if (which === 'throw' && !world.board.roll) world.board.roll = throwShells()
+    if (which.startsWith('piece-')) {
+      playTurn(world.board, Number(which.at(-1)))
+      if (world.board.winner === 1 && !world.visits.includes('pachisi')) world.visits.push('pachisi')
+    }
+    matchPanel()
+    persist()
+    audio.foley(which === 'throw' ? 'coin' : 'rope')
+    return
+  }
+  if (which === 'strike') return strike()
+  if (which === 'guide') {
+    options.guide = !options.guide
+    store('settings', options)
+    if (menu === 'pause') return resume()
+    toast(options.guide ? 'Following the painter’s route' : 'Free exploration')
+    return
+  }
   if (which === 'back') return goBack()
   if (which === 'sound') {
     options.mute = !options.mute
@@ -767,12 +1071,51 @@ function act(which) {
   if (which === 'credits') return panel('credits', credits(), 'about', menu)
   if (which === 'settings') return panel('settings', settings(options, started), 'wide', menu)
   if (!started) return
+  if (which === 'camera') {
+    if (world.photo) endFlight()
+    else {
+      startFlight()
+      photoUI()
+    }
+    showUI = true
+    return resume()
+  }
+  if (which === 'closer' || which === 'wider' || which === 'zoom') {
+    const step = which === 'closer' ? 1.14 : 1 / 1.14
+    if (world.photo) {
+      world.zoom =
+        which === 'zoom'
+          ? world.zoom >= 3.5
+            ? 1
+            : world.zoom + 0.5
+          : clamp(world.zoom * step, 0.78, 5)
+      photoUI()
+    } else world.focus = world.focusLevel = clamp((world.focus || 2) * step, 1.1, 5)
+    return
+  }
+  if (world.photo) {
+    if (which === 'rise' || which === 'lower') {
+      player.y = clamp(player.y + (which === 'rise' ? 1 : -1), -0.26, 36)
+      return
+    }
+    if (which === 'act') return photograph()
+    if (['jump', 'crouch', 'beat'].includes(which)) return
+    if (which === 'hour-3' || which.startsWith('hour-')) {
+      world.hour = times[Number(which.slice(5))][1]
+      targetHour = null
+      return resume()
+    }
+  }
   if (which.startsWith('weight-')) return weight(Number(which.slice(7)))
   switch (which) {
     case 'pause':
       pause()
       break
     case 'resume':
+      resume()
+      break
+    case 'sail':
+      replayLake()
       resume()
       break
     case 'home':
@@ -803,6 +1146,8 @@ function act(which) {
       sketch()
       break
     case 'replace':
+      world.unhang()
+      world.signed = false
       art = null
       sketch()
       break
@@ -810,6 +1155,7 @@ function act(which) {
       sign()
       break
     case 'edit':
+      world.unhang()
       art.signed = false
       book()
       rememberArt()
@@ -827,6 +1173,7 @@ function act(which) {
       interact()
       break
     case 'sprint':
+      if (player.z > 51 && !world.photo) return act('beat')
       controller.toggleRun()
       break
     case 'crouch':
@@ -847,7 +1194,23 @@ function act(which) {
       store('settings', options)
       break
     case 'beat':
-      if (audio.tap()) {
+      if (world.terrace) {
+        world.whistle(now)
+        audio.foley('whistle')
+        say('pigeons')
+        persist()
+        break
+      }
+      if (player.z > 51) {
+        world.pull = Math.min(1.55, (world.pull || 0) + 0.81)
+        audio.foley('oar')
+        break
+      }
+      if (
+        audio.tap() &&
+        (voice === 'music' ||
+          Math.hypot(player.x - world.people.voice.x, player.z - world.people.voice.z) < 10.1)
+      ) {
         cooldown = -25
         say('encore')
       }
@@ -879,7 +1242,7 @@ document.addEventListener('input', (e) => {
   }
   options[k] = typeof options[k] === 'number' ? Number(value) : value
   if (k === 'quality' && game) {
-    game.size()
+    game.size(!started && options.quality === '7680' ? '3840' : options.quality)
     game.draw(now, 0, true)
   }
   store('settings', options)
@@ -887,8 +1250,8 @@ document.addEventListener('input', (e) => {
   soundIcon()
 })
 window.addEventListener('resize', () => {
-  if (game && started) {
-    game.size()
+  if (game) {
+    game.size(!started && options.quality === '7680' ? '3840' : options.quality)
     game.draw(now, 0, true)
   }
 })
@@ -899,15 +1262,11 @@ document.addEventListener('visibilitychange', () => {
 function advance(dt, keys) {
   const p = player
   if (p.z > 51) {
-    const boat = world.boats[0]
-    world.journey += dt / 13
-    const a = clamp(world.journey)
-    boat.position.z = mix(66.2, 55, a * (2 - a))
-    p.z = boat.position.z + 1.12
-    p.x = -0.32 + 0.085 * sin(now * 0.53)
-    p.y = 1.71 + boat.position.y
-    p.roll = options.motion ? boat.rotation.z * 0.54 : 0
-    if (a >= 1 || keys.z > 0.3) skipBoat()
+    if (cross(world, dt, keys, options.motion)) skipBoat()
+    else if (Math.floor((world.stroke + 1) / 6.283) !== world.oar) {
+      world.oar = Math.floor((world.stroke + 1) / 6.283)
+      audio.foley('oar')
+    }
     return 0
   }
   if (targetHour !== null) {
@@ -917,9 +1276,6 @@ function advance(dt, keys) {
       targetHour = null
     } else world.hour += Math.sign(d) * Math.min(Math.abs(d), dt * 0.011)
   } else world.hour = Math.min(0.995, world.hour + dt / 766)
-  if (!world.tie && world.hour > 0.385) {
-    world.tie = 1
-  }
   let speed = low ? 1.84 : keys.run ? 5.35 : 3.14
   const L = Math.max(1, Math.hypot(keys.x, keys.z)),
     x = keys.x / L,
@@ -985,6 +1341,26 @@ function frame(ms) {
     dt = clamp(elapsed, 0.001, 0.1)
   frameTimer = seconds
   const keys = controller.read(dt)
+  if (mode === 'title' && game && !document.hidden && !menu) {
+    if (seconds - lastView < 0.032) return
+    lastView = seconds
+    movieTime +=
+      glide && options.motion ? Math.min(0.052, Math.max(0, seconds - (world.frameAt || seconds))) : 0
+    world.frameAt = seconds
+    shot(world, viewpoint, movieTime)
+    game.draw(movieTime, 0)
+    return
+  }
+  if (menu === 'pachisi' && !document.hidden) {
+    now += dt
+    game.draw(now, dt)
+    audio.tick(0)
+    return
+  }
+  if (menu === 'craft' && world.job && !document.hidden) {
+    jobFrame(dt)
+    return
+  }
   if (menu === 'weigh' && world.weigh && !document.hidden) {
     now += dt
     game.draw(now, dt)
@@ -1007,6 +1383,12 @@ function frame(ms) {
     return
   }
   if (!playing() || !game || document.hidden) return
+  if (world.photo) {
+    fly(world, keys, dt)
+    game.draw(now, 0)
+    audio.tick(0)
+    return
+  }
   now += dt
   const moved = advance(dt, keys)
   audio.tick(altitude ? 0 : moved)
@@ -1044,7 +1426,7 @@ if (!navigator.connection?.saveData) {
   setTimeout(() => {
     beginEngine()
     paintings().catch(() => {})
-  }, 470)
+  }, 80)
 }
 if (location.hostname === '127.0.0.1')
   window.sikri = {

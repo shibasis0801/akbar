@@ -10,6 +10,7 @@ export const places = [
   ['Mosque court', -35.12, -0.78, 1.57, 0.11, 'A quiet passage'],
   ['Audience pavilion', 31.35, -1.31, -1.63, 0.097, 'A petition'],
   ['Upper terrace', -23.41, -21.7, -2.34, -0.32, 'Over the roofs of Sikri'],
+  ['Pachisi court', 0.2, -17.66, 0, -0.507, 'A race with cowries'],
 ]
 export const times = [
   ['Dawn', 0.034, 'A song on the lake'],
@@ -40,6 +41,7 @@ export function area(x, z) {
   if (z < -12.6 && x < -15.09) return 'Panch Mahal'
   if (z > 24.7 && x < -19) return 'Elephant Gate'
   if (z > 23.2) return 'Palace gate'
+  if (Math.abs(z + 21.31) < 4.16 && Math.abs(x) < 3.58) return 'Pachisi court'
   if (Math.abs(x) < 19.2 && Math.abs(z) < 21.24) return 'Anup Talao'
   if (z < -20) return 'North court'
   return 'Palace arcade'
@@ -55,6 +57,10 @@ export const readings = {
     ['Boatman', 'You draw for the emperor?'],
     ['Boatman', 'Leave this patch out of the drawing, then. I told my wife I’d mended it.'],
   ],
+  dye: [['Reva · Dyer', 'Give it air. The blue comes up as you watch.']],
+  grind: [['Zohra · Colourist', 'A little gold. Keep some for the water.']],
+  gift: [['Zohra · Colourist', 'Here, by the window. You can see both our names from the door.']],
+  pigeons: [['Pigeon keeper', 'Watch the white one. She always brings the others home.']],
   cloth: [
     ['Reva · Dyer', 'He wants the indigo by morning.'],
     ['Reva · Dyer', 'I want the silver he promised for the last lot. See which of us waits longer.'],
@@ -159,10 +165,19 @@ export function encounter(w) {
     }
   }
   const A = (person, ...args) => near(people[person].x, people[person].z, ...args)
+  if (!w.visits.includes('dye')) near(-2.15, 43.81, 'dye', 'Dye the cotton', 2.86)
+  if (w.visits.includes('paint') && !w.visits.includes('grind'))
+    near(13.35, 25.41, 'grind', 'Grind gold for Zohra', 2.67)
+  if (w.signed)
+    near(18.38, 27.48, 'gift', w.exhibited ? 'Look at the finished page' : 'Hang your miniature', 3.23)
   A(
     'printer',
     w.tie ? 'printer' : 'tie',
-    w.tie ? 'Ask about the printed cloth' : 'Help tie the awning',
+    w.tie
+      ? w.print
+        ? 'Ask about the printed cloth'
+        : 'Print a border with Karim'
+      : 'Help tie the awning',
     3.9,
   )
   A('dyer', 'cloth', 'Listen to the dyer', 2.9)
@@ -171,13 +186,15 @@ export function encounter(w) {
   A('scribe', 'translation', 'Listen to the translation', 3.33)
   A('colourist', 'paint', 'Speak with Zohra', 2.98)
   near(13.8, 21.53, 'book', 'Lay out your page', 2.32)
-  near(13.8, 25.5, 'book', 'Lay out your page', 2.32)
+  if (!w.visits.includes('paint') || w.visits.includes('grind'))
+    near(13.8, 25.5, 'book', 'Lay out your page', 2.32)
   near(-3.6, -33.76, 'gathering', 'Stay for the debate', 5.85)
   if (p.x < -19 && p.x > -32.8 && p.z < -14.22 && p.z > -29.25)
     return ['ascend', 'Climb to the upper terrace']
   A('brother', 'brothers', 'Stay with the brothers', 4.76)
   A('clerk', 'brothers', 'Stay with the brothers', 3.15)
   A('guest', 'guest', 'Speak with the traveller')
+  near(0, -21.31, 'pachisi', 'Play a round of Pachisi', 4.24)
   A('court', 'court', 'Hear the petition', 4.72)
   A('boatman', 'boat', 'Speak with the boatman', 3.16)
   A(
