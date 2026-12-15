@@ -2,6 +2,72 @@ import * as T from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { v, clamp, mix, smooth, dice } from './geometry.js'
 
+// The mirror texture also contains the sky and streets outside the water.
+// Project just the water's corners through Reflector's texture matrix. Crop
+// the clip volume and viewport together, leaving all texels in their original
+// positions. When the eye straddles the plane's extents, expand any edge
+// crossed behind the eye rather than dividing by a non-positive w.
+function reflectionWindow(water, w, h, lake) {
+  const matrix = water.material.uniforms.textureMatrix.value
+  const target = water.getRenderTarget()
+  const corners = Array.from({ length: 4 }, () => new T.Vector4())
+  const viewport = new T.Vector4()
+  const crop = new T.Matrix4()
+  // Maximum slope displacement in waterShader, plus bilinear filter support.
+  const padX = lake ? 0.071 : 0.027,
+    padY = lake ? 0.18 : 0.067
+  return (renderer, scene, camera) => {
+    let l = 1,
+      b = 1,
+      r = 0,
+      t = 0
+    for (let i = 0; i < 4; i++) {
+      const p = corners[i]
+        .set((i & 1 ? 0.5 : -0.5) * w, (i & 2 ? 0.5 : -0.5) * h, 0, 1)
+        .applyMatrix4(matrix)
+      if (p.w > 0) {
+        l = Math.min(l, p.x / p.w)
+        b = Math.min(b, p.y / p.w)
+        r = Math.max(r, p.x / p.w)
+        t = Math.max(t, p.y / p.w)
+      }
+    }
+    for (const p of corners)
+      if (p.w <= 0) {
+        if (p.x < l * p.w) l = 0
+        if (p.x > r * p.w) r = 1
+        if (p.y < b * p.w) b = 0
+        if (p.y > t * p.w) t = 1
+      }
+    const x = Math.floor(clamp(l - padX) * target.width)
+    const y = Math.floor(clamp(b - padY) * target.height)
+    const dx = Math.ceil(clamp(r + padX) * target.width) - x
+    const dy = Math.ceil(clamp(t + padY) * target.height) - y
+    if (dx <= 0 || dy <= 0 || (dx === target.width && dy === target.height)) return
+    crop.set(
+      target.width / dx,
+      0,
+      0,
+      (target.width - 2 * x - dx) / dx,
+      0,
+      target.height / dy,
+      0,
+      (target.height - 2 * y - dy) / dy,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+    )
+    camera.projectionMatrix.premultiply(crop)
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    renderer.state.viewport(viewport.set(x, y, dx, dy))
+  }
+}
+
 export function heavens(scene, tex, renderer, clock, world) {
   const sun = new T.DirectionalLight(),
     hemi = new T.HemisphereLight(),
@@ -10,6 +76,18 @@ export function heavens(scene, tex, renderer, clock, world) {
   Object.assign(sun.shadow.camera, { left: -63, right: 63, bottom: -58, top: 58, near: 12, far: 208 })
   const res = Math.min(4096, renderer.capabilities.maxTextureSize)
   sun.shadow.mapSize.set(res, res)
+  // Keep the packed colour attachment for ordinary three.js materials. The
+  // city's PBR shaders also sample the same pass with hardware depth compares.
+  const depth = new T.DepthTexture(res, res, T.UnsignedIntType)
+  depth.magFilter = depth.minFilter = T.LinearFilter
+  depth.compareFunction = T.LessEqualCompare
+  sun.shadow.map = new T.WebGLRenderTarget(res, res, {
+    minFilter: T.NearestFilter,
+    magFilter: T.NearestFilter,
+    depthTexture: depth,
+  })
+  sun.shadow.camera.updateProjectionMatrix()
+  tex.sunDepth = depth
   sun.shadow.normalBias = 0.024
   sun.shadow.bias = -0.000086
   sun.target.position.set(-4, 1, 9)
@@ -108,16 +186,25 @@ export function heavens(scene, tex, renderer, clock, world) {
   const waters = [],
     bounds = [],
     frustum = new T.Frustum(),
+    clipBox = new T.Box3(v(-1, -1, -1), v(1, 1, 1)),
+    viewBox = new T.Box3(),
     vp = new T.Matrix4()
   function cull(camera) {
     frustum.setFromProjectionMatrix(
       vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
+    // The lake is wide enough to straddle both side planes from behind
+    // the player. Test the frustum against the water's axes as well.
+    viewBox
+      .copy(clipBox)
+      .applyMatrix4(vp.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse))
     const { x, y, z } = camera.position
     const enclosed = x < -38 && z > 17 && z < 39 && y < 7.2
     for (let i = 0; i < waters.length; i++) {
       const visible = waters[i].userData.court ? enclosed || y >= 7.2 : !enclosed
-      waters[i].visible = visible && frustum.intersectsBox(bounds[i])
+      const show = visible && viewBox.intersectsBox(bounds[i]) && frustum.intersectsBox(bounds[i])
+      if (show && !waters[i].visible) waters[i].forceUpdate = true
+      waters[i].visible = show
     }
   }
   for (const [z, w, h, x = 0, y = -0.49] of [
@@ -138,6 +225,7 @@ export function heavens(scene, tex, renderer, clock, world) {
     water.userData.court = court
     const visibility = []
     const render = water.onBeforeRender
+    const crop = reflectionWindow(water, w, h, z > 50)
     let last = -100,
       previous = new T.Matrix4()
     water.onBeforeRender = function (r, s, c) {
@@ -160,9 +248,12 @@ export function heavens(scene, tex, renderer, clock, world) {
         if (waters[i] !== water) waters[i].visible = false
       }
       water.camera.userData.mirror = true
+      const prepare = s.onBeforeRender
+      s.onBeforeRender = crop
       try {
         render.call(this, r, s, c)
       } finally {
+        s.onBeforeRender = prepare
         for (let i = 0; i < waters.length; ++i) waters[i].visible = visibility[i]
       }
     }

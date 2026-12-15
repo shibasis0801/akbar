@@ -569,6 +569,9 @@ export function buildCity(scene, m, world) {
   pad(-50.8, 0, 0, 2.6, 4.8, 0.69, light, 2)
   block(-50.8, 0, 2.65, 4.8)
   for (let j = -2; j <= 2; j++) rug(-45.4, 3.18 * j, 3.8, 2.51)
+  // Keep distant structures out of the same bounds. Each camera can then
+  // reject whole streets without changing the geometry or the view distance.
+  b = start()
   for (let j = 0; j < 2; j++) {
     const z = 35 + j * 10
     hall(-28, z, 17, 5, 4, 1, 4.76)
@@ -579,25 +582,28 @@ export function buildCity(scene, m, world) {
   eave(-25.55, 26.5, 7.03, 11.76, 3.75)
   for (const s of [-1, 1]) kiosk(-25.55 + s * 4.07, 7.68, 26.5, 0.88)
   flush()
-  b = start()
   // Seating, parallel galleries, offices and the eastern garden.
   for (const side of [-1, 1]) {
+    b = start()
     hall(side * 23, 1, 7, 23, 2, 6, 4.17)
     wall(side * 26.5, 1, 0.41, 4.14, 23, { material: 'slab' })
     for (let z = -8; z <= 10; z += 3.7) {
       band(side * 26.28, 1.96, z, 3.3, 0.47, 2, (-side * PI) / 2)
     }
+    b = start()
     for (let i = 0; i < 5; i++) {
       let x = side * (19 + 6 * i)
       wall(x, -43, 6, 5.5, 0.58)
       arch(x, -43, 0.35, 4, 4.72, 0.93)
     }
   }
+  b = start()
   for (const d of [-1, 1]) {
     for (let i = 0; i < 4; i++) tree(32 + 5 * i, 10.4 * d, 5.6 + r() * 5)
   }
   hall(37, 0, 13, 12, 4, 3, 4.85)
   for (let i = -1; i <= 1; i++) rug(37 + i * 3, 0, 2.37, 8.5)
+  b = start()
   for (let s of [-1, 1]) {
     if (s === 1) wall(54, 2, 1.4, 4.36, 90)
     else {
@@ -682,9 +688,11 @@ export function buildCity(scene, m, world) {
   kiosk(-5, 9.17, 27.6, 1, tile)
   kiosk(5, 9.17, 27.6, 1, tile)
   lattice(0, 9.1, 29.17, 7, 0.82)
+  b = start()
   hall(-13, 23.6, 11, 6.6, 3, 2, 4.51)
   tree(-20.65, 17, 8.54)
   for (let side of [-1, 1]) {
+    b = start()
     hall(10.83 * side, 39.7, 7.42, 17.6, 2, 5, 4.76)
     wall(14.55 * side, 39.7, 0.44, 4.75, 17.69)
     kiosk(10.89 * side, 5.35, 47, 1)

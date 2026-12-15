@@ -107,61 +107,68 @@ export function portrait(s, m) {
     float part=max(0.,floor(vMapUv.x/64.+.008));
     bool exposed=part==1.,ocular=part==2.,tress=part==3.,metal=part==4.;
     vec2 st=vMapUv-vec2(64.*part,0.);
-    vec3 fibre=texture2D(map,st*5.).rgb;
-    vec3 tint=texture2D(portraits,st).rgb;
+    // Material boundaries share one draw call. Compute the gradient before
+    // branching, then only fetch the maps needed for this part of the body.
+    vec2 sx=dFdx(st), sy=dFdy(st), span=abs(sx)+abs(sy);
+    vec3 surface=vec3(1.), thread=vec3(.5), tint=vec3(0.);
     vec2 faceUV=(vec2(fract(st.x*2.),st.y)-vec2(.70,.31))/vec2(.28,.36);
-    float facial=smoothstep(0.,.08,min(min(faceUV.x,faceUV.y),min(1.-faceUV.x,1.-faceUV.y)));
-    if(exposed&&st.x>=1.)tint=mix(tint,texture2D(facePaint,faceUV).rgb*vec3(.94,1.085,1.16),facial*.60);
-    vec3 cloth=mix(vec3(.87),fibre*vec3(1.94,2.32,2.58),.72);
-    // Reconstruct the weave's slope from the tangent-space normal.
-    vec3 thread=texture2D(weave,st*5.).rgb;
-    thread.b=.5+(thread.x-thread.y)*.48;
-    float seen=1.-smoothstep(.0006,.0038,length(fwidth(st)));
-    // Vary the woven slub along warp and weft.
-    float warpSlub=.94+.12*sin(st.x*420.+thread.r*5.)*cos(st.y*380.+thread.g*5.);
-    float loomBand=smoothstep(.88,.94,fract(st.y*3.2))*smoothstep(.3,.7,sin(st.x*160.));
-    cloth*=mix(1.,warpSlub,.65*seen)*(1.+seen*(thread.b-.5)*.58);
-    cloth*=mix(vec3(1.),vec3(1.09,1.02,.89),loomBand*.28*seen);
-    if(part<.5&&finery<1.5) {
-      // Each wearer has their own dye bath, woven stripe spacing and border.
-      float key=fract(5.193*dye);
-      float brightness=dot(vColor.rgb,vec3(.23,.65,.12));
-      vec3 bath=key<.2?vec3(.085,.37,.44):key<.4?vec3(.56,.133,.051):key<.6?vec3(.26,.194,.382):key<.8?vec3(.953,.527,.138):vec3(.37,.469,.185);
-      float amount=fract(dye*1.741);
-      vec3 yarn=mix(vColor.rgb,bath*(.162+1.1*brightness),amount*.81);
-      cloth*=yarn/max(vColor.rgb,vec3(.0001));
-      float lines=18.+floor(key*7.);
-      float rib=abs(fract((st.x+.13*st.y)*lines)-.5);
-      float stripe=(1.-smoothstep(.018,.062,rib))*(1.-smoothstep(.08,.44,fwidth(st.x*lines)));
-      cloth*=1.+.49*stripe*step(.44,fract(dye));
+    float facial=0., pores=0., seen=1.-smoothstep(.0006,.0038,length(span));
+    if(part==0.){
+      vec3 fibre=textureGrad(map,st*5.,sx*5.,sy*5.).rgb;
+      vec3 cloth=mix(vec3(.87),fibre*vec3(1.94,2.32,2.58),.72);
+      thread=textureGrad(weave,st*5.,sx*5.,sy*5.).rgb;
+      thread.b=.5+(thread.x-thread.y)*.48;
+      // Vary the woven slub along warp and weft.
+      float warpSlub=.94+.12*sin(st.x*420.+thread.r*5.)*cos(st.y*380.+thread.g*5.);
+      float loomBand=smoothstep(.88,.94,fract(st.y*3.2))*smoothstep(.3,.7,sin(st.x*160.));
+      cloth*=mix(1.,warpSlub,.65*seen)*(1.+seen*(thread.b-.5)*.58);
+      cloth*=mix(vec3(1.),vec3(1.09,1.02,.89),loomBand*.28*seen);
+      if(finery<1.5) {
+        // Each wearer has their own dye bath, woven stripe spacing and border.
+        float key=fract(5.193*dye);
+        float brightness=dot(vColor.rgb,vec3(.23,.65,.12));
+        vec3 bath=key<.2?vec3(.085,.37,.44):key<.4?vec3(.56,.133,.051):key<.6?vec3(.26,.194,.382):key<.8?vec3(.953,.527,.138):vec3(.37,.469,.185);
+        float amount=fract(dye*1.741);
+        vec3 yarn=mix(vColor.rgb,bath*(.162+1.1*brightness),amount*.81);
+        cloth*=yarn/max(vColor.rgb,vec3(.0001));
+        float lines=18.+floor(key*7.);
+        float rib=abs(fract((st.x+.13*st.y)*lines)-.5);
+        float stripe=(1.-smoothstep(.018,.062,rib))*(1.-smoothstep(.08,.44,span.x*lines));
+        cloth*=1.+.49*stripe*step(.44,fract(dye));
+      }
+      // Sprigs in repeat on the fitted court coats, fading to the ground at distance.
+      if(finery>.5){
+        // A real velvet repeat on the formal jama. Keep the original dye bath
+        // visible between motifs. The needlework is lit by the underlying weave.
+        vec2 pattern=vec2(2.76,2.21);
+        vec3 figured=textureGrad(brocade,st*pattern+vec2(fract(dye),0.),sx*pattern,sy*pattern).rgb;
+        float embroidery=smoothstep(.036,.22,figured.r-.43*figured.b);
+        float stitch=1.-smoothstep(.002,.014,length(span));
+        float goldwork=embroidery*stitch*(finery>1.5?.86:.52);
+        cloth*=1.-goldwork*.68;
+        cloth+=goldwork*vec3(.93,.54,.166)*min(vec3(9.),1./max(vColor.rgb,vec3(.033)));
+        vec2 repeatUV=st*vec2(13.,10.);
+        repeatUV.x+=.5*mod(floor(repeatUV.y),2.);
+        vec2 fl=fract(repeatUV)-.5;
+        float d=length(fl),angle=atan(fl.y,fl.x);
+        float sprig=1.-smoothstep(.108,.147,d-.071*cos(5.*angle));
+        float rim=1.-smoothstep(.009,.028,abs(d-.35+.044*cos(6.*angle)));
+        float coverage=1.-smoothstep(.08,.41,length(fwidth(repeatUV)));
+        vec3 threadHue=finery>1.5?vec3(.82,.36,.093):vec3(1.,.71,.26);
+        cloth+=coverage*(.53*sprig+.31*rim)*threadHue*min(vec3(6.),1./max(vColor.rgb,vec3(.05)))*.32;
+      }
+      surface=cloth;
     }
-    // Sprigs in repeat on the fitted court coats, fading to the ground at distance.
-    if(finery>.5 && part<.5){
-      // A real velvet repeat on the formal jama. Keep the original dye bath
-      // visible between motifs. The needlework is lit by the underlying weave.
-      vec3 figured=texture2D(brocade,st*vec2(2.76,2.21)+vec2(fract(dye),0.)).rgb;
-      float embroidery=smoothstep(.036,.22,figured.r-.43*figured.b);
-      float stitch=1.-smoothstep(.002,.014,length(fwidth(st)));
-      float goldwork=embroidery*stitch*(finery>1.5?.86:.52);
-      cloth*=1.-goldwork*.68;
-      cloth+=goldwork*vec3(.93,.54,.166)*min(vec3(9.),1./max(vColor.rgb,vec3(.033)));
-      vec2 repeatUV=st*vec2(13.,10.);
-      repeatUV.x+=.5*mod(floor(repeatUV.y),2.);
-      vec2 fl=fract(repeatUV)-.5;
-      float d=length(fl),angle=atan(fl.y,fl.x);
-      float sprig=1.-smoothstep(.108,.147,d-.071*cos(5.*angle));
-      float rim=1.-smoothstep(.009,.028,abs(d-.35+.044*cos(6.*angle)));
-      float coverage=1.-smoothstep(.08,.41,length(fwidth(repeatUV)));
-      vec3 threadHue=finery>1.5?vec3(.82,.36,.093):vec3(1.,.71,.26);
-      cloth+=coverage*(.53*sprig+.31*rim)*threadHue*min(vec3(6.),1./max(vColor.rgb,vec3(.05)))*.32;
-    }
-    vec2 p=st*vec2(8192.,4096.);
-    float pores=fract(52.982*fract(dot(floor(p),vec2(.06711,.00584))));
-    float close=1.-smoothstep(.72,2.2,length(fwidth(p)));
-    tint*=vec3(.96,.995,1.04)*(1.+close*(pores-.5)*.28);
-    vec3 surface=exposed?tint*vec3(.984,1.14,1.21):metal?vec3(1.):cloth;
     if(exposed){
       fleshy=1.;
+      tint=textureGrad(portraits,st,sx,sy).rgb;
+      facial=smoothstep(0.,.08,min(min(faceUV.x,faceUV.y),min(1.-faceUV.x,1.-faceUV.y)));
+      if(st.x>=1.)tint=mix(tint,texture2D(facePaint,faceUV).rgb*vec3(.94,1.085,1.16),facial*.60);
+      vec2 p=st*vec2(8192.,4096.);
+      pores=fract(52.982*fract(dot(floor(p),vec2(.06711,.00584))));
+      float close=1.-smoothstep(.72,2.2,length(span*vec2(8192.,4096.)));
+      tint*=vec3(.96,.995,1.04)*(1.+close*(pores-.5)*.28);
+      surface=tint*vec3(.984,1.14,1.21);
       // Brows, hair by hair, along the ridge above each eye. They are placed
       // on the skin's own map: across the face from its centre line, then down it.
       vec2 q=vec2(fract(st.x*2.),st.y);

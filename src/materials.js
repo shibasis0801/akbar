@@ -3,6 +3,27 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { v, clamp } from './geometry.js'
 import { maps, surfaceURL } from './surfaces.js'
+// Three's soft PCF weights along each axis are [1-f, 1, 1, f]. Group
+// adjacent pairs so four bilinear depth comparisons cover all 16 texels.
+// Keep the same kernel, bias and map size. The soft filter, like Three's
+// original, ignores the shadow radius argument.
+const sunlight = `
+uniform highp sampler2DShadow sunDepth;
+float sunVisibility(vec2 size, float intensity, float bias, float radius, vec4 projected) {
+  vec3 p=projected.xyz/projected.w;
+  p.z+=bias;
+  if(p.z>1. || any(lessThan(p.xy,vec2(0.))) || any(greaterThan(p.xy,vec2(1.)))) return 1.;
+  vec2 f=fract(p.xy*size+.5);
+  vec2 a=2.-f, b=1.+f;
+  vec2 lo=p.xy+(-f-1.+1./a)/size;
+  vec2 hi=p.xy+(1.-f+f/b)/size;
+  vec2 rows=vec2(
+    a.x*texture(sunDepth,vec3(lo,p.z))+b.x*texture(sunDepth,vec3(hi.x,lo.y,p.z)),
+    a.x*texture(sunDepth,vec3(lo.x,hi.y,p.z))+b.x*texture(sunDepth,vec3(hi,p.z))
+  );
+  return mix(1.,dot(rows,vec2(a.y,b.y))/9.,intensity);
+}
+`
 // Bound concurrent image decodes and GPU uploads on handhelds.
 async function pool(keys, task) {
   const pending = [...keys]
@@ -14,11 +35,20 @@ async function pool(keys, task) {
 export async function resources(renderer, report, first) {
   // All point lights in this scene have a finite radius. Skip the BRDF outside it.
   const lightPass = T.ShaderChunk.lights_fragment_begin
+    .replace('getShadow( directionalShadowMap[ i ],', 'sunVisibility(')
     .replace(
       'getPointLightInfo( pointLight, geometryPosition, directLight );',
       'if (distance(pointLight.position,geometryPosition)<pointLight.distance) {getPointLightInfo(pointLight, geometryPosition, directLight);',
     )
     .replace('material, reflectedLight );', 'material, reflectedLight ); }')
+  // Standard surfaces receive no direct light on the unlit side. Portraits
+  // wrap sunlight around skin and hair, so keep their own lighting model.
+  const solidLightPass = lightPass.replace(
+    /(getDirectionalLightInfo\( directionalLight, directLight \);)([\s\S]*?)(RE_Direct\([^;]+;)/,
+    '$1\nif (dot(geometryNormal,directLight.direction)>0.) { $2 if (any(greaterThan(directLight.color, vec3(0.)))) $3 }',
+  )
+  if (!lightPass.includes('sunVisibility(') || solidLightPass === lightPass)
+    throw Error('Three.js directional lighting has changed')
   const loader = new T.TextureLoader(),
     tex = {},
     mat = {}
@@ -58,10 +88,14 @@ export async function resources(renderer, report, first) {
     m.customProgramCacheKey = () => id + '-bounced'
     m.onBeforeCompile = function (s, r) {
       prev.call(this, s, r)
+      s.uniforms.sunDepth = { value: tex.sunDepth }
       s.uniforms.floorOcclusion = { value: ao }
       s.uniforms.glareDir = tex.airLight.sun
       s.uniforms.glareColor = tex.airLight.tint
-      s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', lightPass)
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <lights_fragment_begin>',
+        m.defines.THIN_SHEET ? lightPass : solidLightPass,
+      )
       s.vertexShader =
         'varying vec3 room;\n' +
         s.vertexShader.replace(
@@ -75,6 +109,7 @@ export async function resources(renderer, report, first) {
      #include <project_vertex>`,
         )
       s.fragmentShader =
+        sunlight +
         'uniform sampler2D floorOcclusion; uniform vec3 glareDir,glareColor; varying vec3 room;\n' +
         s.fragmentShader.replace(
           '#include <aomap_fragment>',
@@ -115,7 +150,10 @@ export async function resources(renderer, report, first) {
         // The second scale is cut from a joint-free patch of the same stone.
         // Mip filtering and a distance fade keep it still in motion.
         float nearStone=1.-smoothstep(1.8,8.,length(vViewPosition));
-        vec3 grit=(texture2D(toolmarks,vMapUv*11.37).rgb-.502)*nearStone;
+        vec2 grainUV=vMapUv*11.37;
+        vec2 gx=dFdx(grainUV), gy=dFdy(grainUV);
+        vec3 grit=vec3(0.);
+        if(nearStone>0.) grit=(textureGrad(toolmarks,grainUV,gx,gy).rgb-.502)*nearStone;
         float pores=1.+clamp(grit.b*1.75,-.35,.28);
         float warmth=.5+.5*sin(dot(room,vec3(.72,.57,-.42))+.75*sin(room.z*.95));
         vec3 minerals=mix(vec3(.94,.87,.83),vec3(1.06,1.095,1.12),warmth);

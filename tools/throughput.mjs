@@ -14,6 +14,7 @@ try {
     console.log(e.stack)
   })
   p.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text().slice(0, 380))
     if (['error', 'warning'].includes(m.type())) console.log(m.text().slice(0, 380))
   })
   await p.goto('http://127.0.0.1:' + server.address().port)
@@ -52,7 +53,12 @@ try {
               p = w.player,
               yaw = p.yaw
             const next = () => new Promise(requestAnimationFrame)
+            // Reflector calls render() recursively. Reset once per game
+            // frame to count the whole scene, including water and shadows.
+            const autoReset = r.info.autoReset
+            r.info.autoReset = false
             const t0 = await next()
+            r.info.reset()
             let last = t0,
               tri = 0,
               count = 0,
@@ -71,8 +77,11 @@ try {
                 count += r.info.render.calls
                 sizes.add(gl.drawingBufferWidth + 'x' + gl.drawingBufferHeight)
               }
+              r.info.reset()
               last = t
             }
+            r.info.autoReset = autoReset
+            if (gl.isContextLost()) throw new Error('Context lost during measurement')
             values.sort((a, b) => a - b)
             const frames = values.length
             return JSON.stringify({
@@ -80,6 +89,7 @@ try {
               fps: +((1000 * frames) / values.reduce((a, b) => a + b, 0)).toFixed(1),
               median: values[frames >> 1].toFixed(2),
               p95: values[Math.floor(0.95 * frames)].toFixed(2),
+              over33ms: +((100 * values.filter((t) => t > 1000 / 30).length) / frames).toFixed(1),
               tri: Math.round(tri / frames),
               calls: Math.round(count / frames),
             })
@@ -89,6 +99,34 @@ try {
       )
     }
   }
+  // Force the same turn even for a short benchmark with a single stop.
+  // The broad lake can overlap both side planes when it is behind the eye.
+  const passes = await p.evaluate(() => {
+    const { engine: e, world: w, act } = sikri
+    act('pause')
+    e.size('1920')
+    const shots = []
+    const waters = e.scene.children.filter((o) => o.isReflector)
+    const r = e.renderer,
+      render = r.render
+    r.render = function (scene, camera) {
+      const water = waters.find((o) => o.camera === camera)
+      if (water) shots.at(-1).push(water.position.z)
+      return render.call(this, scene, camera)
+    }
+    try {
+      for (const yaw of [-0.38, Math.PI, 0.38]) {
+        w.preview = { x: 0, y: 1.65, z: 46, pitch: 0, yaw, fov: 63 }
+        shots.push([])
+        e.draw(5, 0, true)
+      }
+    } finally {
+      w.preview = null
+      r.render = render
+    }
+    return shots
+  })
+  assert.deepEqual(passes, [[0], [137], [0]], 'Only the visible water should render on a turn')
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

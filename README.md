@@ -82,9 +82,45 @@ The full set includes up to 8192 × 8192 colour and normal maps for sandstone pa
 
 **The First Rain at Sikri** is an original 108-second instrumental. Harp, bowed strings, flute and percussion share a start time and loop boundary, with the mix changing around the city. Adjust Music separately from the master volume.
 
-The handheld check emulates a browser without fullscreen, including two landscape directions, a small phone, simultaneous walking and looking, pinch zoom, synthetic motion input, the market decision, a board move and synchronized score playback. The throughput check disables the Chrome frame limiter and GPU vsync. It logs the actual resolution, mean FPS, frame intervals, draw calls and triangle counts. Set `MODES` to comma-separated presets and `STOPS` to map indices to isolate one case.
+The handheld check emulates a browser without fullscreen, including two landscape directions, a small phone, simultaneous walking and looking, pinch zoom, synthetic motion input, the market decision, a board move and synchronized score playback. The throughput check disables the Chrome frame limiter and GPU vsync. It logs the actual resolution, mean FPS, frame intervals, the percentage of intervals over 33.3 ms, and draw calls and triangles across the full frame including shadows and reflections. Set `MODES` to comma-separated presets and `STOPS` to map indices to isolate one case.
 
 ### Measured performance
+
+#### Apple M1 Pro, 15 December 2026
+
+We compared the previous release (`93858bd`) and the optimized build in headless Chrome with ANGLE Metal. We ran the benchmarks separately from Konark on the same machine to avoid competing for GPU time. The runs used a 1600 × 900 CSS viewport, full textures and the same camera paths. The renderer reported 7680 × 4320 and 3840 × 2160 drawing buffers throughout the fixed-resolution runs.
+
+The camera pans at the palace and pool and walks through the market. Each sample covers four seconds after one second of warm-up at fixed resolution or six seconds in Adaptive. Run these commands after building to repeat the measurements.
+
+```sh
+MODES=7680,3840 STOPS=11,4,0 npm run throughput
+MODES=speed STOPS=11,4,0 npm run throughput
+```
+
+| Preset | Location | Mean FPS before → after | Gain | 95th percentile frame time before → after |
+| --- | --- | ---: | ---: | ---: |
+| 8K | Jodha Bai’s Palace | 47.9 → 68.1 | 42% | 42.2 → 33.1 ms |
+| 8K | Anup Talao | 47.3 → 61.1 | 29% | 44.1 → 34.8 ms |
+| 8K | Cloth market | 32.7 → 48.1 | 47% | 74.3 → 41.9 ms |
+| 4K | Jodha Bai’s Palace | 134.0 → 191.6 | 43% | 15.1 → 10.3 ms |
+| 4K | Anup Talao | 105.0 → 143.1 | 36% | 20.3 → 13.6 ms |
+| 4K | Cloth market | 84.7 → 122.6 | 45% | 31.5 → 16.1 ms |
+
+Adaptive changes the drawing buffer to target 120 FPS. These are the optimized build’s results.
+
+| Location | Buffer width in pixels | Mean FPS | 95th percentile frame time |
+| --- | ---: | ---: | ---: |
+| Jodha Bai’s Palace | 3840 | 189.7 | 10.6 ms |
+| Anup Talao | 3584–3968 | 146.0 | 12.5 ms |
+| Cloth market | 3328–3584 | 138.5 | 14.4 ms |
+
+These short uncapped measurements vary with load. The slowest frames still exceed the 8.33 ms budget for 120 FPS. Actual presentation also depends on the browser and display.
+
+During the separate evening playthrough with Chrome’s frame limiter enabled, the in-game counter showed 50 FPS at 7285 × 4553 on the 8K preset, 60 at 3840 × 2400 on 4K and 60 at 2944 × 1840 on Adaptive. This test used a 16∶10 viewport. Photo export produced a 7680 × 4320 image.
+
+The sun uses hardware depth comparisons to filter the original shadow footprint. Reflections skip water outside the view and restrict the mirror camera to the area sampled by the ripples. Shadows and reflections use lighter character meshes. The main camera retains the existing character detail, population and draw distances. The GPU animates the awnings and their shadows from the same clock.
+
+#### Earlier build on Apple M4 Pro
 
 Headless Chrome with ANGLE Metal on an Apple M4 Pro, 15 December 2026. Each test uses the high-detail textures and a 1600 × 900 CSS viewport. The camera pans at the pool and moves through the cloth market. The uncapped test records four seconds of animation frame intervals after a one-second warm-up for fixed resolution or six seconds for adaptive resolution.
 
@@ -109,7 +145,7 @@ This is an interpretation of a composite day in the early 1580s. The lake, roads
 
 The [Pachisi court](https://next.archnet.org/sites/6438) inspired an invented 36-space race with two counters per side. The flying display draws on [Abu’l Fazl’s account of pigeon keeping](https://persian.packhum.org/text/000702051/6). The games, flight patterns, workstations and trade routes are interpretations.
 
-The opening and game share the same architecture, skeletal animation, physical materials, light and planar reflections. The map, some relief designs and miniature figures use generated artwork. The city has 308 character roles with 72 on walking routes, including carriers with animated loads. Time and location determine who is present. Repeated base models, costumes and motion clips are visible on close inspection. Some character, geometry and motion work was adapted from [Konark](https://github.com/shibasis0801/konark). The pause menu and title screen contain the full source list, licence links, museum object records and interpretation notes. See [the credits source](src/pages.js) and [the rendering code](src/engine.js).
+The opening and game share the same architecture, skeletal animation, physical materials, light and planar reflections. The map, some relief designs and miniature figures use generated artwork. The city has 319 character roles with 76 on walking routes, including carriers with animated loads. Time and location determine who is present. Repeated base models, costumes and motion clips are visible on close inspection. Some character, geometry and motion work was adapted from [Konark](https://github.com/shibasis0801/konark). The pause menu and title screen contain the full source list, licence links, museum object records and interpretation notes. See [the credits source](src/pages.js) and [the rendering code](src/engine.js).
 
 The optional material preparation scripts `tools/assets.mjs` and `tools/props.mjs` use the separate study kit and original Poly Haven maps under `work/`. `tools/lod.mjs` regenerates the lightweight prop indices from the checked-in glTF files. `tools/relief.mjs` rebuilds the normal map for the carved bands. The newer scan preparation script is `tools/surfaces.mjs`. Use `tools/blocks.mjs` with Arm astcenc 5.7.1 to encode ASTC mip levels.
 

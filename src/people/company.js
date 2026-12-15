@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { v, dice, PI, TAU, sin, cos, clamp } from '../geometry.js'
-import { costume, tailors, portrait } from './cast.js'
+import { actorMaterial, costume, tailors } from './cast.js'
 import wardrobe from './wardrobe.bin'
 import { addTrade, trade } from './trade.js'
 import { shadow, pose, clips, jointAt, bone } from './rig.js'
@@ -168,15 +168,12 @@ export function company(scene, m, world, time) {
   }
   const depth = shadow('citizens', control, null, uniforms)
   const materials = [true, false].map((near) => {
-    const mat = new T.MeshStandardMaterial({
-      map: m.tex.linen,
-      vertexColors: true,
-      roughness: 0.81,
-      side: T.DoubleSide,
-    })
+    const mat = actorMaterial(m)
+    mat.roughness = 0.81
+    const skin = mat.onBeforeCompile
     mat.onBeforeCompile = (s) => {
       uniforms(s)
-      portrait(s, m)
+      skin(s)
       pose(s, near ? expressive(control) : control)
       if (near) eyeContact(s)
     }
@@ -221,6 +218,25 @@ export function company(scene, m, world, time) {
       const mesh = new T.InstancedMesh(g, materials[i ? 1 : 0], list.length)
       mesh.castShadow = mesh.receiveShadow = true
       mesh.customDepthMaterial = depth
+      if (i < 2) {
+        // A person's shadow covers about 55 texels. Use the same pose and
+        // silhouette with a lighter index buffer in the sun and water passes.
+        const main = g.index,
+          silhouette = levels[2].index
+        const reflection = levels[i + 1].index
+        mesh.onBeforeShadow = () => {
+          g.index = silhouette
+        }
+        mesh.onAfterShadow = () => {
+          g.index = main
+        }
+        mesh.onBeforeRender = (renderer, scene, camera) => {
+          if (camera.userData.mirror) g.index = reflection
+        }
+        mesh.onAfterRender = () => {
+          g.index = main
+        }
+      }
       mesh.frustumCulled = false
       mesh.name = 'Costume ' + k + ' LOD ' + i
       scene.add(mesh)

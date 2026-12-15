@@ -28,7 +28,22 @@ export function market({
     red = 0xba3824,
     r = dice(2001)
   const dyes = [0xcb4c2d, 0xf2b33d, 0xffe6b1, 0x468290, 0x373963, 0xa12a24, 0xe58437, 0x306353]
-  const cloths = []
+  // Use one clock for all awnings, including their reflections and shadows.
+  // The weave and normals stay fixed while the wind displaces the fabric.
+  const wind = { value: 0 }
+  function flutter(shader) {
+    shader.uniforms.clothTime = wind
+    shader.vertexShader =
+      'uniform float clothTime;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+      transformed.y += .036*sin(position.x*3.+position.z+clothTime*2.8)
+                     + .017*sin(position.z*3.-clothTime*4.);`,
+      )
+  }
+  const clothDepth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide })
+  clothDepth.onBeforeCompile = flutter
   function tent(parent, x, y, z, w, d, dy, c, print, adjust = false) {
     const g = grid(36, 34, (u, t) => {
       const fall =
@@ -45,13 +60,14 @@ export function market({
     material.color.set(c)
     material.side = T.DoubleSide
     material.shadowSide = T.DoubleSide
+    material.onBeforeCompile = flutter
+    g.computeBoundingSphere()
+    g.boundingSphere.radius += 0.054
     const obj = new T.Mesh(g, material)
+    obj.customDepthMaterial = clothDepth
     obj.position.set(x, y, z)
     obj.castShadow = obj.receiveShadow = true
     parent.add(obj)
-    const p = g.attributes.position,
-      base = p.array.slice()
-    cloths.push({ p, base, adjust })
     return obj
   }
   for (let side of [-1, 1])
@@ -240,18 +256,8 @@ export function market({
   let offset = 0
   clocks.push((t, dt) => {
     offset += ((world.tie === 2 ? -1.22 : world.tie === 1 ? 0.23 : 0) - offset) * Math.min(1, 2.1 * dt)
-    for (const { p, base, adjust } of cloths) {
-      for (let j = 0; j < p.count; j++) {
-        const a = base[j * 3],
-          c = base[j * 3 + 2]
-        p.array[j * 3 + 1] =
-          base[j * 3 + 1] +
-          sin(a * 3 + c + t * 2.8) * 0.036 +
-          0.017 * sin(c * 3 - t * 4) +
-          (adjust ? offset : 0)
-      }
-      p.needsUpdate = true
-    }
+    wind.value = t
+    canopy.position.y = 3.72 + offset
   })
   // A pair of arms is long enough for a porter to pull the load.
   const cart = at(scene, 1.73, 0, 46.25),
@@ -377,11 +383,11 @@ export function market({
     for (const obj of wheels) obj.rotation.x = (-p * route.getLength()) / 0.61
   })
   // Weighing silver by the waterside.
-  balance({ scene, b, start, block, clocks, world, wood, brass, r })
+  balance({ scene, b: start(), start, block, clocks, world, wood, brass, r })
   world.linen = mat.linen.map
   world.thread = mat.linen.normalMap
-  workshop({ b, scene, start, block, clocks, world, prop })
-  waterfront({ scene, b, start, prop, world, clocks, block, shade, tent })
+  workshop({ b: start(), scene, start, block, clocks, world, prop })
+  waterfront({ scene, b: start(), start, prop, world, clocks, block, shade, tent })
   // Twelve white tapers and moving pools of candle light.
   const flame = document.createElement('canvas')
   flame.width = flame.height = 96
