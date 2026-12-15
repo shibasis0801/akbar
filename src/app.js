@@ -1,13 +1,14 @@
-import { clamp, sin, cos, mix } from './geometry.js'
-import { emptyBoard, throwShells, playTurn } from './court.js'
+import { clamp, sin, cos, mix } from './math.js'
+import { emptyBoard, throwShells, playTurn } from './board.js'
 import { commission, lead, jobs, pulse, perform } from './commission.js'
-import { cross } from './lake.js'
+import { cross } from './rowing.js'
 import { views, shot, fly } from './camera.js'
 import { controls } from './input.js'
 import { motionDefault } from './sensors.js'
 import { score } from './sound.js'
 import { places, times, area, encounter, hourName, readings } from './story.js'
-import { paintings, compose, study, saveImage } from './folio.js'
+import { compose, study, saveImage } from './folio.js'
+import { opening, models } from './opening.js'
 import {
   mapPage,
   primary,
@@ -196,22 +197,39 @@ function rememberArt() {
 }
 function beginEngine() {
   if (engineTask) return engineTask
-  engineTask = import('./engine.js').then(async ({ engine }) => {
-    const instance = await engine(canvas, world, options, (n) => {
-      progress.querySelector('.track div').style.width = Math.round(n * 100) + '%'
-      $('loadlabel').textContent =
-        n < 0.55
-          ? 'Mixing the pigments'
-          : n < 0.85
-            ? 'Opening the city gates'
-            : 'First light on the lake'
-      progress.querySelector('small').textContent = Math.round(n * 100) + '%'
-    })
+  let last = -1
+  function report(n) {
+    const percentage = Math.round(n * 100)
+    if (percentage <= last) return
+    last = percentage
+    progress.querySelector('.track div').style.width = percentage + '%'
+    $('loadlabel').textContent =
+      n < 0.55 ? 'Mixing the pigments' : n < 0.85 ? 'Opening the city gates' : 'First light on the lake'
+    progress.querySelector('small').textContent = percentage + '%'
+  }
+  report(0.02)
+  let textures = 0,
+    characters = 0
+  const update = () => report(0.02 + textures * 0.14 + characters * 0.26)
+  const pack = opening((n) => {
+    textures = n
+    update()
+  })
+  const cast = models((n) => {
+    characters = n
+    update()
+  })
+  engineTask = Promise.all([import('./engine.js'), pack, cast]).then(async ([{ engine }, first]) => {
+    performance.mark('sikri-downloaded')
+    report(0.44)
+    const instance = await engine(canvas, world, options, report, first)
     if (mode === 'title') {
       game = instance
       game.size(options.quality === '7680' ? '3840' : options.quality)
       game.draw(movieTime, 0, true)
       title.classList.add('live')
+      performance.mark('sikri-title')
+      requestAnimationFrame(() => instance.refine())
     }
     return instance
   })
@@ -224,9 +242,6 @@ function close() {
   overlay.className = ''
   menu = ''
   from = ''
-}
-function setdim(c) {
-  $('curtain').style.opacity = c ? 1 : 0
 }
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault()
@@ -262,11 +277,11 @@ function resume(lock = true) {
   mode = 'playing'
   title.hidden = true
   hud.hidden = !showUI
-  audio.open()
   if (game) {
     game.size()
     game.draw(now, 0, true)
   }
+  audio.open()
   wake()
   if (lock) controller.lock()
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
@@ -276,9 +291,9 @@ async function begin(entry = 'begin') {
   mode = 'loading'
   if (stage && !parent.document.fullscreenElement) stage.immerse()
   if (touch) controller.sensors.sync()
-  document.querySelector('.start').hidden = true
+  document.querySelector('.start').inert = true
   progress.hidden = false
-  audio.open()
+  audio.unlock()
   try {
     game = await beginEngine()
     const preview = world.preview
@@ -327,24 +342,24 @@ async function begin(entry = 'begin') {
     if (options.quality === '7680' && game.max < 7680)
       options.quality = game.max >= 3840 ? '3840' : '1920'
     started = true
-    setdim(true)
-    game.size()
-    game.draw(now, 0.01, true)
-    await new Promise((r) => setTimeout(r, 332))
     resume(false)
     progress.hidden = true
-    document.querySelector('.start').hidden = false
+    document.querySelector('.start').inert = false
     tipUntil = now + 21
     if (world.photo) photoUI()
-    setdim(false)
-    const chart = new Image()
-    chart.src = '/art/map.webp'
-    game.stream()
+    performance.mark('sikri-playing')
+    requestAnimationFrame(() => {
+      game.stream()
+      const chart = new Image()
+      chart.fetchPriority = 'low'
+      chart.src = '/art/map.webp'
+    })
   } catch (err) {
     console.error(err)
+    progress.classList.add('failed')
     $('loadlabel').textContent = 'Sikri could not open'
     progress.querySelector('small').innerHTML =
-      'Enable hardware acceleration or try another browser.<br><br>' + edge('retry', 'Try again')
+      '<br>Check your connection and hardware acceleration.<br><br>' + edge('retry', 'Try again')
   }
 }
 function panel(name, html, kind = '', returnTo = '') {
@@ -1083,6 +1098,7 @@ function photoUI() {
 }
 function act(which) {
   if (!which) return
+  if (mode === 'loading' && !['retry', 'flip', 'sound'].includes(which)) return
   if (!started && (which === 'nextView' || which === 'prevView')) {
     titleView(which === 'nextView' ? 1 : -1)
     beginEngine()
@@ -1130,7 +1146,7 @@ function act(which) {
     options.mute = !options.mute
     soundIcon()
     store('settings', options)
-    if (!options.mute) audio.open()
+    if (!options.mute) started ? audio.open() : audio.unlock()
     audio.setVolume()
     return
   }
@@ -1523,12 +1539,7 @@ function frame(ms) {
   }
 }
 requestAnimationFrame(frame)
-if (!navigator.connection?.saveData) {
-  setTimeout(() => {
-    beginEngine()
-    paintings().catch(() => {})
-  }, 80)
-}
+if (!navigator.connection?.saveData) beginEngine()
 if (location.hostname === '127.0.0.1')
   window.sikri = {
     world,

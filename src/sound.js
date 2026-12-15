@@ -57,15 +57,19 @@ export function score(world, options) {
     g.connect(to)
     return g
   }
-  async function open() {
-    if (c) {
-      await c.resume()
-      setVolume()
-      return
-    }
+  // Unlock on the input event, even when loading takes longer than the
+  // browser's user activation window. Fetch the recordings once we can play.
+  function unlock() {
     try {
-      c = new AudioContext()
-    } catch {
+      c ??= new AudioContext()
+      if (c.state !== 'running') c.resume().catch(() => {})
+    } catch {}
+  }
+  async function open() {
+    unlock()
+    if (!c) return
+    if (out) {
+      setVolume()
       return
     }
     out = gain(c.destination, 0)
@@ -105,8 +109,8 @@ export function score(world, options) {
     }
   }
   function setVolume() {
-    if (c) music.gain.setTargetAtTime(options.music ?? 0.82, c.currentTime, 0.112)
-    if (c) out.gain.setTargetAtTime(options.mute ? 0 : options.volume * 0.67, c.currentTime, 0.086)
+    if (music) music.gain.setTargetAtTime(options.music ?? 0.82, c.currentTime, 0.112)
+    if (out) out.gain.setTargetAtTime(options.mute ? 0 : options.volume * 0.67, c.currentTime, 0.086)
   }
   function string(freq, g, when = 0, to = melody, life = 3.3) {
     if (!c) return
@@ -199,7 +203,7 @@ export function score(world, options) {
     n.onended = () => e.disconnect()
   }
   function foley(what) {
-    if (!c) return
+    if (!out) return
     if (what === 'whistle') {
       for (const t of [c.currentTime, c.currentTime + 0.27]) {
         const o = c.createOscillator(),
@@ -377,5 +381,5 @@ export function score(world, options) {
       beat++
     }
   }
-  return { open, setVolume, foley, tap, tick, suspend: () => c?.suspend() }
+  return { unlock, open, setVolume, foley, tap, tick, suspend: () => c?.suspend() }
 }

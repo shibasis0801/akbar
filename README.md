@@ -59,6 +59,8 @@ npm test
 LOW=1 npm test
 npm run activities
 npm run handheld
+PHONE=1 MBPS=12 IMMEDIATE=1 WARM=1 npm run startup
+FALLBACK=1 npm run startup
 npm run benchmark
 npm run throughput
 BASE=https://akbar.shibasis.dev QUICK=1 COMPACT=1 npm test
@@ -66,13 +68,17 @@ BASE=https://akbar.shibasis.dev QUICK=1 COMPACT=1 npm test
 
 The checks use Playwright with an installed Chrome. They open a temporary port for local checks, exercise the game through the UI, verify exports and reload persistence, then repeat the core flow with touch emulation. `LOW=1` chooses the waterside cart route. `QUICK=1` skips the graphics sweep and 8K photo check. The activities check exercises the entrance, crafts, route guidance, board, flight and signed work on display. It simulates 350 board games and checks 100 paths against the static collision geometry. The benchmark pans on the approaching boat, at the pool and down the cloth lane. It captures all eleven map locations and two full-size JPEGs under `work/`. The inspection interface is enabled only on 127.0.0.1.
 
+The startup test records navigation to enabled controls, the live title and the first two animation frames after the HUD appears. `IMMEDIATE=1` taps as soon as the controls work. `PHONE=1` includes the landscape frame. `WARM=1` repeats the visit in the same browser context. `MBPS=12` limits downloads to 12 Mbps with 60 ms latency. `ROUTES=akbar,konark` uses both public games. Local builds serve uncompressed JavaScript and revalidate files, so use the public route for network comparisons. `FALLBACK=1` simulates truncated downloads of both opening archives. Timings and request data go to `work/`.
+
 To refresh the landscape loading frame after a camera change, run `npm run build && npm run poster && npm run build`. The loading frame is a WebGL capture. The title renders live at up to 4K before switching to the selected playing resolution.
 
 ### Graphics and audio
 
 The **8K** preset requests 7,680 pixels on the long edge within a 33,177,600-pixel budget. The viewport shape, GPU limits and available memory determine the final drawing buffer. Photos request 7680 × 4320 independently. **120 FPS · Adaptive** varies the resolution according to the workload and keeps the high-detail assets. Auto adjusts a smaller buffer to save power. Data Saver starts in Auto and skips the high-resolution stream.
 
-Smaller textures load first. The full set includes up to 8192 × 8192 colour and normal maps for sandstone paving, walls and dressed stone, 4K cloth and timber and higher-resolution paintings. On ASTC hardware the fifteen compressed textures with precomputed mipmaps occupy 194 MiB of GPU storage and transfer about 175 MB. The matching WebP downloads total 73 MB and would occupy about 2.58 GiB as RGBA8 mip chains. These figures exclude the base game and supplementary maps. On handhelds without ASTC the game uses smaller textures. Select **Compact textures** before starting to avoid either large set. A change made while playing applies on reload.
+The title controls load independently of the renderer. The game downloads the engine, a single pack of smaller textures and a lossless character archive in parallel. Each build checks the character data against the six source files. The first live view starts the original texture and market prop downloads. Entering play starts the recordings and queues the full texture set. Opening the sketchbook loads its illustrations on demand. Files with versioned names can be reused on return visits.
+
+The full set includes up to 8192 × 8192 colour and normal maps for sandstone paving, walls and dressed stone, 4K cloth and timber and higher-resolution paintings. On ASTC hardware the fifteen compressed textures with precomputed mipmaps occupy 194 MiB of GPU storage and transfer about 175 MB. The matching WebP downloads total 73 MB and would occupy about 2.58 GiB as RGBA8 mip chains. These figures exclude the base game and supplementary maps. On handhelds without ASTC the game uses smaller textures. Select **Compact textures** before starting to avoid either large set. A change made while playing applies on reload.
 
 **The First Rain at Sikri** is an original 108-second instrumental. Harp, bowed strings, flute and percussion share a start time and loop boundary, with the mix changing around the city. Adjust Music separately from the master volume.
 

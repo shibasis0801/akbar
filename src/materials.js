@@ -2,39 +2,16 @@ import { tracery } from './ornament.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { v, clamp } from './geometry.js'
-const maps = {
-  pave: 'pave_sm',
-  paveN: 'pave-n_sm',
-  wall: 'wall_sm',
-  wallN: 'wall-n_sm',
-  slab: 'slab_sm',
-  slabN: 'slab-n_sm',
-  carve: 'carving',
-  carveN: 'relief',
-  wood: 'wood',
-  woodN: 'timber-n-lite',
-  plasterN: 'stucco-n-lite',
-  wallD: 'wall-depth-lite',
-  slabD: 'slab-depth-lite',
-  paveD: 'pave-depth-lite',
-  facePaint: 'face-paint',
-  faceN: 'face-detail',
-  tree: 'tree',
-  plaster: 'plaster',
-  print: '/art/print.webp',
-  carpet: '/art/carpet.webp',
-  linen: 'linen',
-  linenN: 'muslin-n-lite',
-  weave: 'weave',
-  sky: '/media/sky.jpg',
-  faces: '/media/faces.jpg',
-  babur: '/art/babur.webp',
-  audience: '/art/audience.webp',
-  debate: '/art/debate.webp',
-  building: '/art/building.webp',
-  horse: '/art/horse.webp',
+import { maps, surfaceURL } from './surfaces.js'
+// Bound concurrent image decodes and GPU uploads on handhelds.
+async function pool(keys, task) {
+  const pending = [...keys]
+  async function run() {
+    while (pending.length) await task(pending.shift())
+  }
+  await Promise.all([run(), run()])
 }
-export async function resources(renderer, report) {
+export async function resources(renderer, report, first) {
   // All point lights in this scene have a finite radius. Skip the BRDF outside it.
   const lightPass = T.ShaderChunk.lights_fragment_begin
     .replace(
@@ -46,8 +23,9 @@ export async function resources(renderer, report) {
     tex = {},
     mat = {}
   let count = 0
-  async function get(url, k) {
-    const t = await loader.loadAsync(url[0] === '/' ? url : '/media/' + url + '.webp')
+  async function get(url, k, image) {
+    const t = image ? new T.Texture(image) : await loader.loadAsync(surfaceURL(url))
+    if (image) t.needsUpdate = true
     t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
     if (!k.endsWith('N') && !k.endsWith('D') && k !== 'weave') t.colorSpace = T.SRGBColorSpace
     t.wrapS = t.wrapT = T.RepeatWrapping
@@ -55,7 +33,7 @@ export async function resources(renderer, report) {
   }
   await Promise.all(
     Object.entries(maps).map(async ([k, url]) => {
-      tex[k] = await get(url, k)
+      tex[k] = await get(url, k, first?.images[k])
       report(++count / Object.keys(maps).length)
     }),
   )
@@ -220,9 +198,9 @@ export async function resources(renderer, report) {
     }
   }
   async function details(items) {
-    for (const key of ['brass', 'fruit', 'wicker', 'bowl']) {
+    await pool(['brass', 'fruit', 'wicker', 'bowl'], async (key) => {
       const list = items.filter((t) => t[0] === key)
-      if (!list.length) continue
+      if (!list.length) return
       try {
         const [{ scene }, lod] = await Promise.all([
           gltf.loadAsync('/props/' + key + '.gltf'),
@@ -270,7 +248,27 @@ export async function resources(renderer, report) {
       } catch (e) {
         console.warn('Object unavailable', key, e)
       }
-    }
+    })
+  }
+  // Restore original maps before the optional high-resolution pass. Materials,
+  // reflections, and the character shaders all retain the same texture objects.
+  const refinements = first?.refinements || []
+  const arrival = new Set(['weave', 'wood', 'linen', 'tree', 'faces', 'sky'])
+  refinements.sort((a, b) => Number(arrival.has(b)) - Number(arrival.has(a)))
+  async function refine() {
+    await pool(refinements, async (key) => {
+      try {
+        const original = await loader.loadAsync(surfaceURL(maps[key]))
+        const target = tex[key]
+        target.dispose()
+        target.image = original.image
+        target.needsUpdate = true
+        renderer.initTexture(target)
+        await new Promise((resolve) => setTimeout(resolve, 16))
+      } catch (e) {
+        console.warn('Keeping the opening texture', key, e)
+      }
+    })
   }
   // Each gzip stream contains one texture, already flipped with a complete mip chain.
   // Validate each block span before handing it to WebGL.
@@ -369,5 +367,5 @@ export async function resources(renderer, report) {
     }
     if (complete) ready(compact ? 'Compact textures' : astc ? 'GPU textures' : 'Full textures')
   }
-  return { tex, mat, shade, bounced, high, details, prepare }
+  return { tex, mat, shade, bounced, high, details, refine, prepare }
 }

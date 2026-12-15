@@ -1,4 +1,4 @@
-import { dice, clamp } from './geometry.js'
+import { dice, clamp } from './math.js'
 const W = 1320,
   H = 1680,
   crops = [

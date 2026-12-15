@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { courtZ, square } from './court.js'
+import { courtZ, square } from './board.js'
 import { jobs } from './commission.js'
 import { lens } from './camera.js'
 import { buildCity } from './city.js'
@@ -8,7 +8,7 @@ import { resources } from './materials.js'
 import { company } from './people/company.js'
 import { clamp } from './geometry.js'
 
-export async function engine(canvas, world, options, report) {
+export async function engine(canvas, world, options, report, first) {
   const renderer = new T.WebGLRenderer({
     canvas,
     alpha: false,
@@ -27,14 +27,15 @@ export async function engine(canvas, world, options, report) {
   const camera = new T.PerspectiveCamera(65, innerWidth / innerHeight, 0.056, 500)
   const scene = new T.Scene(),
     clock = { value: 0 }
-  const mats = await resources(renderer, (n) => report(n * 0.53))
+  const mats = await resources(renderer, (n) => report(0.44 + n * 0.09), first)
+  performance.mark('sikri-materials')
   const sky = heavens(scene, mats.tex, renderer, clock)
   const layout = buildCity(scene, mats, world),
     dust = air(scene, clock, sky.night)
   report(0.62)
   await new Promise((r) => setTimeout(r, 0))
   const animate = company(scene, mats, world, clock)
-  const assets = mats.details(layout.items)
+  performance.mark('sikri-city')
   let automatic = 1,
     fast = 3968,
     stable = 0
@@ -168,19 +169,23 @@ export async function engine(canvas, world, options, report) {
     return canvasCopy
   }
   report(0.78)
-  size('1920')
   view()
   sky.light(world.hour, true)
   animate(camera, 0)
-  await assets
   report(0.88)
   await renderer.compileAsync(scene, camera)
-  draw(0, 0, true)
+  performance.mark('sikri-shaders')
   report(0.98)
+  // Do not hold the title or the boat for market props. The base pass is shared
+  // with the title. Only entering play opts in to the much larger 8K stream.
+  let base, full
+  const refine = () => (base ??= Promise.all([mats.refine(), mats.details(layout.items)]))
   const stream = () =>
-    mats.high((label) => {
-      world.textures = label
-      world.high = true
-    }, options.compact)
-  return { draw, size, adjust, stream, capture, camera, scene, max: limit, renderer }
+    (full ??= refine().then(() =>
+      mats.high((label) => {
+        world.textures = label
+        world.high = true
+      }, options.compact),
+    ))
+  return { draw, size, adjust, refine, stream, capture, camera, scene, max: limit, renderer }
 }

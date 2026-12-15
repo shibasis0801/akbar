@@ -1,4 +1,4 @@
-import { sin, cos, clamp } from './geometry.js'
+import { sin, cos, clamp } from './math.js'
 
 // Each lens looks through the same buildings, water and crowd used in play.
 // The shore entrance starts in the morning. The other doors enter at the hour shown.

@@ -8,6 +8,7 @@
     "start": "node tools/serve.mjs",
     "test": "node tools/check.mjs",
     "deploy": "npm run build && wrangler deploy",
+    "startup": "node tools/startup.mjs",
     "benchmark": "node tools/view.mjs",
     "activities": "node tools/activities.mjs",
     "handheld": "node tools/handheld.mjs",

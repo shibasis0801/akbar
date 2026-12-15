@@ -1,21 +1,26 @@
 @font-face {
+  font-display: swap;
   font-family: Cinzel;
   src: url(/fonts/cinzel-500.woff2);
 }
 @font-face {
+  font-display: swap;
   font-family: Manrope;
   src: url(/fonts/manrope-500.woff2);
 }
 @font-face {
+  font-display: swap;
   font-family: Book;
   src: url(/fonts/cormorant-garamond-500.woff2);
 }
 @font-face {
+  font-display: swap;
   font-family: Book;
   src: url(/fonts/cormorant-garamond-600.woff2);
   font-weight: 600 900;
 }
 @font-face {
+  font-display: swap;
   font-family: Book;
   src: url(/fonts/italic.woff2);
   font-style: italic;
@@ -102,7 +107,6 @@ span svg {
 #title,
 #hud,
 #overlay,
-#curtain,
 #shade,
 .poster,
 .veil {
@@ -126,7 +130,9 @@ span svg {
   text-shadow: 0 2px 14px #100a05b8;
 }
 .poster {
-  background: #573423 url(/art/court.jpg) center/cover no-repeat;
+  background:
+    url(/art/court.jpg) center/cover no-repeat,
+    #573423 var(--backdrop, none) center/cover no-repeat;
   z-index: -2;
   transition: opacity 0.22s;
 }
@@ -193,11 +199,12 @@ h1 {
   color: #fff0d4;
   letter-spacing: 0.014em;
 }
-.start,
-#progress {
-  margin-top: clamp(22px, 4.7vh, 88px);
+#title:has(#progress:not([hidden])) :is(#views, .foot, [data-action='settings']),
+.start[inert] {
+  visibility: hidden;
 }
 .start {
+  margin-top: clamp(22px, 4.7vh, 88px);
   gap: clamp(14px, 2.7vw, 52px);
   font: 600 clamp(13px, 1.1vw, 24px) var(--sans);
   color: #fff9e8;
@@ -370,30 +377,44 @@ button.imperial:hover:not(:disabled) {
   color: #28150c;
 }
 #progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: min(100%, 380px);
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  padding-bottom: 6px;
   color: var(--gold);
-  height: 95px;
+  font: 600 clamp(13px, 1.1vw, 22px) var(--sans);
+}
+#progress.failed {
+  position: static;
+  margin-top: 12px;
+  display: block;
+}
+#progress.failed .track {
+  display: none;
+}
+#front:has(.failed) .start {
+  display: none;
 }
 .track {
   height: 2px;
-  width: 65%;
-  margin: 14px 0;
+  grid-column: 1 / -1;
+  grid-row: 2;
   background: #d1ae6e4f;
 }
 .track div {
   width: 1%;
   height: 100%;
   background: #f1d498;
-  transition: width 0.42s;
+  transition: width 0.12s;
 }
 #progress small {
   color: #d7c8b8;
   font-size: 12px;
-}
-#curtain {
-  pointer-events: none;
-  background: #100a07;
-  opacity: 0;
-  transition: opacity 0.5s;
 }
 #hud {
   pointer-events: none;
@@ -1276,6 +1297,13 @@ input[type='range'] {
   .booting .poster,
   .booting .veil {
     visibility: visible;
+  }
+}
+/* The outer mobile page only creates the landscape frame. Let the frame
+   request its own backdrop once, including when the phone starts sideways. */
+@media (pointer: coarse) {
+  .booting:not(.handheld) .poster {
+    display: none;
   }
 }
 html.shell,

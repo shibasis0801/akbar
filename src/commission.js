@@ -1,4 +1,4 @@
-import { sin, cos, clamp, PI } from './geometry.js'
+import { sin, cos, clamp, PI } from './math.js'
 
 // A lead, never a lock. Earlier work counts even if the player comes in
 // from another entrance, crosses on foot, or finishes the painting early.
