@@ -1,3 +1,5 @@
+import { upload } from '../instances.js'
+import { attend, turnHead } from './attention.js'
 import * as T from 'three'
 import { v, dice, PI, TAU, sin, cos, clamp } from '../geometry.js'
 import { actorMaterial, costume, tailors } from './cast.js'
@@ -158,7 +160,9 @@ export function company(scene, m, world, time) {
     Traveller: 'guest',
   }
   const control = {
-    declare: 'attribute vec4 track; uniform float chronos; varying float finery; varying float dye;\n',
+    blend: turnHead,
+    declare:
+      'attribute vec4 track, attention; uniform float chronos; varying float finery; varying float dye;\n',
     slot: 'float rigSlot=track.x; float rigPhi=track.y; finery=track.z; dye=track.y;',
     before: '',
   }
@@ -214,8 +218,15 @@ export function company(scene, m, world, time) {
     }
     expressions(first)
     return levels.map((g, i) => {
-      g.setAttribute('track', new T.InstancedBufferAttribute(new Float32Array(4 * list.length), 4))
+      for (const name of ['track', 'attention']) {
+        const stream =
+          name === 'attention'
+            ? new T.InstancedBufferAttribute(new Int16Array(4 * list.length), 4, true)
+            : new T.InstancedBufferAttribute(new Float32Array(4 * list.length), 4)
+        g.setAttribute(name, stream.setUsage(T.DynamicDrawUsage))
+      }
       const mesh = new T.InstancedMesh(g, materials[i ? 1 : 0], list.length)
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       mesh.castShadow = mesh.receiveShadow = true
       mesh.customDepthMaterial = depth
       if (i < 2) {
@@ -244,7 +255,9 @@ export function company(scene, m, world, time) {
           full = mesh.count
           if (!camera.userData.mirror) mesh.count -= mesh.hiddenCount
         }
-        mesh.onAfterRender = () => { mesh.count = full }
+        mesh.onAfterRender = () => {
+          mesh.count = full
+        }
       }
       mesh.frustumCulled = false
       mesh.name = 'Costume ' + k + ' LOD ' + i
@@ -438,6 +451,11 @@ export function company(scene, m, world, time) {
       const clip = clips[p.loop],
         frame = clip.first + Math.floor((t * clip.rate + p.seed * 51) % clip.count)
       const slot = show ? mesh.count++ : track.count - ++mesh.hiddenCount
+      const talking = p.name === speaking || (p === voice && world.singing)
+      const attention = mesh.geometry.attributes.attention
+      if (d < 5 && !world.job && !world.match && !world.weigh && !world.preview)
+        attend(p, body.rotation.y, world.player, t, talking, attention, slot)
+      else attention.setXYZW(slot, 0, 0, 0, 0)
       track.setXYZW(
         slot,
         frame,
@@ -449,7 +467,7 @@ export function company(scene, m, world, time) {
             : !p.name && fract(p.seed * 1.72) > 0.49
               ? 0.61
               : 0,
-        p.name === speaking || (p === voice && world.singing) ? 1 : p.name && speaking ? -1 : 0,
+        talking ? 1 : p.name && speaking ? -1 : 0,
       )
       body.updateMatrix()
       mesh.setMatrixAt(slot, body.matrix)
@@ -465,7 +483,7 @@ export function company(scene, m, world, time) {
     }
     carriers.commit()
     world.present = present
-    shade.instanceMatrix.needsUpdate = true
+    upload(shade.instanceMatrix, shade.count)
     for (const group of groups)
       for (const mesh of group) {
         if (mesh.hiddenCount) {
@@ -473,12 +491,14 @@ export function company(scene, m, world, time) {
           const tail = poses.count - mesh.hiddenCount
           mesh.instanceMatrix.array.copyWithin(mesh.count * 16, tail * 16)
           poses.array.copyWithin(mesh.count * 4, tail * 4)
+          mesh.geometry.attributes.attention.array.copyWithin(mesh.count * 4, tail * 4)
           mesh.count += mesh.hiddenCount
         }
         mesh.visible = !!mesh.count
         if (mesh.visible) {
-          mesh.instanceMatrix.needsUpdate = true
-          mesh.geometry.attributes.track.needsUpdate = true
+          upload(mesh.instanceMatrix, mesh.count)
+          upload(mesh.geometry.attributes.track, mesh.count)
+          upload(mesh.geometry.attributes.attention, mesh.count)
         }
       }
   }

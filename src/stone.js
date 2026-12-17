@@ -98,10 +98,17 @@ export async function stoneCuts(bytes) {
       })
       const elementBytes = ids.BYTES_PER_ELEMENT
       const length = ids.length
+      // Cache just the projection that produced the current range arrays.
+      // A light or mirror pass replaces this key along with the contents.
+      const previous = new T.Matrix4()
+      let selected = false
       mesh.onBeforeRender = function (renderer, scene, camera) {
         matrix
           .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
           .multiply(this.matrixWorld)
+        if (selected && previous.equals(matrix)) return
+        previous.copy(matrix)
+        selected = true
         frustum.setFromProjectionMatrix(matrix)
         for (let i = 0; i < 6; i++) {
           const p = frustum.planes[i]

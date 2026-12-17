@@ -91,6 +91,18 @@ for (const groups of [49, 76, 228, 301]) {
       examined++
     }
   }
+  // A wholly visible batch exercises the four-span path including the
+  // partial last span. It must survive a repeated view and a light pass.
+  const full = new T.OrthographicCamera(-500, 500, 500, -500, 0.1, 1000)
+  full.position.set(0, 0, 400)
+  full.updateMatrixWorld()
+  for (let visit = 0; visit < 3; visit++) {
+    if (visit === 2) mesh.onBeforeShadow(null, null, camera, sun, g, material)
+    mesh.onBeforeRender(null, null, full, g, material)
+    assert.equal(mesh._multiDrawCount, 1)
+    assert.equal(mesh._multiDrawStarts[0], 0)
+    assert.equal(mesh._multiDrawCounts[0], length)
+  }
   assert.equal(mesh.geometry, g)
   g.dispose()
 }

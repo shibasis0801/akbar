@@ -35,6 +35,19 @@ EXPORT(ranges) int ranges(U base, U length, U bytes) {
       inside &= x*p.x + y*p.y + z*p.z + p.w >= -.02f;
     }
     U mask = __builtin_wasm_bitmask_i32x4(inside);
+    // The common interior case covers four consecutive spans. Append
+    // all four at once, including a short final index buffer.
+    if (mask == 15) {
+      const U remain = length - start;
+      const U size = remain < 4*span ? remain : 4*span;
+      if (draws && end == start) counts[draws-1] += size;
+      else {
+        starts[draws] = start*bytes;
+        counts[draws++] = size;
+      }
+      end = start + size;
+      continue;
+    }
     while (mask) {
       U first = start + __builtin_ctz(mask)*span;
       mask &= mask-1;

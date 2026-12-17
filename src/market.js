@@ -29,23 +29,48 @@ export function market({
     r = dice(2001)
   const dyes = [0xcb4c2d, 0xf2b33d, 0xffe6b1, 0x468290, 0x373963, 0xa12a24, 0xe58437, 0x306353]
   // Use one clock for all awnings, including their reflections and shadows.
-  // The weave and normals stay fixed while the wind displaces the fabric.
+  // Pin each perimeter to the frame and differentiate the displacement so
+  // grazing light follows the same folds as the visible silhouette.
   const wind = { value: 0 }
   function flutter(shader) {
     shader.uniforms.clothTime = wind
     shader.vertexShader =
-      'uniform float clothTime;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-      transformed.y += .036*sin(position.x*3.+position.z+clothTime*2.8)
-                     + .017*sin(position.z*3.-clothTime*4.);`,
-      )
+      'uniform float clothTime;\nattribute vec3 tension;\n' +
+      shader.vertexShader
+        .replace(
+          'void main() {',
+          `void main() {
+          vec2 coord=(modelMatrix*vec4(position,1.)).xz;
+          float gust=.053+.026*sin(clothTime*1.32-modelMatrix[3].z*.53);
+          float a=dot(coord,vec2(2.7,1.1))+clothTime*2.8;
+          float b=dot(coord,vec2(-.6,3.3))-clothTime*4.;
+          float lift=gust*sin(a)+.024*sin(b);
+          vec2 slope=tension.yz*lift+tension.x*(gust*cos(a)*vec2(2.7,1.1)+.024*cos(b)*vec2(-.6,3.3));`,
+        )
+        .replace(
+          '#include <beginnormal_vertex>',
+          `#include <beginnormal_vertex>
+          objectNormal.xz-=objectNormal.y*slope;`,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          transformed.y+=tension.x*lift;`,
+        )
   }
   const clothDepth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide })
   clothDepth.onBeforeCompile = flutter
   function tent(parent, x, y, z, w, d, dy, c, print, adjust = false) {
-    const g = grid(36, 34, (u, t) => {
+    const tension = new T.BufferAttribute(new Float32Array(37 * 35 * 3), 3)
+    const g = grid(36, 34, (u, t, i, j) => {
+      const a = PI * u,
+        b = PI * t
+      tension.setXYZ(
+        j * 37 + i,
+        sin(a) * sin(b),
+        (PI / w) * cos(a) * sin(b),
+        (PI / d) * sin(a) * cos(b),
+      )
       const fall =
         -0.31 * sin(PI * u) -
         0.16 * sin(PI * t) +
@@ -53,6 +78,7 @@ export function market({
         0.017 * cos(t * 38 + u * 23)
       return [(u - 0.5) * w, fall + dy * t, (t - 0.5) * d, undefined, u * (print ? 4 : 2), t * 2]
     })
+    g.setAttribute('tension', tension)
     const material = (
       print ? mat[adjust ? 'palmette' : z > 38 ? 'madder' : 'indigo'] : mat.linen
     ).clone()
@@ -62,7 +88,7 @@ export function market({
     material.shadowSide = T.DoubleSide
     material.onBeforeCompile = flutter
     g.computeBoundingSphere()
-    g.boundingSphere.radius += 0.054
+    g.boundingSphere.radius += 0.104
     const obj = new T.Mesh(g, material)
     obj.customDepthMaterial = clothDepth
     obj.position.set(x, y, z)

@@ -8,6 +8,8 @@ The chapter is a continuous first-person WebGL 2 world. It opens on a live view 
 
 The painter’s route is optional. In the market, lift the dyer’s indigo, decide who gets the shade, stamp a border and balance a silver rupee. In the workshop, grind colour and listen to a Sanskrit reader and a Persian scribe looking for a phrase. Across the pool, join a discussion about a picture. Play a short game of Pachisi against an opponent on the paving, call the terrace flock or look for Yusuf by ear. Return to an hour whenever you like. There is no countdown.
 
+Walk up to a stall and speak to a trader. Nearby speakers turn their heads toward you and nod as they talk. The cloth over the lane moves in the wind, with its edges held by the frame.
+
 ![Anup Talao at sunset, captured in the running game](docs/anup-talao.jpg)
 
 ## Controls
@@ -55,7 +57,7 @@ Open [localhost on port 4182](http://127.0.0.1:4182/). The server serves the las
 
 ### Optional C++23 acceleration
 
-The browser bundle embeds `src/stone.wasm` (1,841 bytes). A C++23 SIMD pass rejects runs of 192 triangles outside each camera frustum, preserving original index order and vertex attributes. The main view, shadow cameras and water reflections get independent draw lists. The adapter uses the indexed multi-draw contract in Three.js r180, with one identity transform and one lookup texture for the whole city. On other revisions, without SIMD, or without WebGL multi-draw, the full meshes are used. Rerun the pixel checks before enabling a new renderer revision.
+The browser bundle embeds `src/stone.wasm` (1,977 bytes). A C++23 SIMD pass rejects runs of 192 triangles outside each camera frustum, preserving original index order and vertex attributes. When four consecutive spans are all visible, the pass emits a single range. The main view, shadow cameras and water reflections each select their own draw list. A repeat view can reuse the last list when the combined projection, view and model matrix is identical. Static props retain their instance transforms on the GPU and upload only the range that changed. The adapter uses the indexed multi-draw contract in Three.js r180, with one identity transform and one lookup texture for the whole city. On other revisions, without SIMD, or without WebGL multi-draw, the full meshes are used. Rerun the pixel checks before enabling a new renderer revision.
 
 A short-lived worker reconstructs six character files and transfers their shared buffer while the engine loads. A failed worker reuses the downloaded archive on the main thread. Invalid data can still fall back to the original uncompressed pack. On desktop ASTC hardware with enough memory, one texture request overlaps the preceding upload cooldown.
 
@@ -66,6 +68,7 @@ Ordinary builds require only Node and npm. To rebuild the module, supply LLVM wi
 ```sh
 npm run build
 npm run test:native
+node tools/attention.mjs --scene
 CUTS=1 PARITY=1 MODES=7680,3840 STOPS=11,4,0 npm run throughput
 NO_CUTS=1 MODES=3840 STOPS=4 npm run throughput
 npm test

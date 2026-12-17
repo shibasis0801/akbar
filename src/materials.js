@@ -1,3 +1,4 @@
+import { slots } from './instances.js'
 import { tracery } from './ornament.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -38,15 +39,20 @@ export async function resources(renderer, report, first) {
     .replace('getShadow( directionalShadowMap[ i ],', 'sunVisibility(')
     .replace(
       'getPointLightInfo( pointLight, geometryPosition, directLight );',
-      'if (distance(pointLight.position,geometryPosition)<pointLight.distance) {getPointLightInfo(pointLight, geometryPosition, directLight);',
+      `{
+        vec3 toLamp=pointLight.position-geometryPosition;
+        if (dot(toLamp,toLamp)<pointLight.distance*pointLight.distance && any(greaterThan(pointLight.color,vec3(0.)))) {
+          getPointLightInfo(pointLight, geometryPosition, directLight);`,
     )
-    .replace('material, reflectedLight );', 'material, reflectedLight ); }')
+    .replace('material, reflectedLight );', 'material, reflectedLight ); } }')
   // Standard surfaces receive no direct light on the unlit side. Portraits
   // wrap sunlight around skin and hair, so keep their own lighting model.
-  const solidLightPass = lightPass.replace(
-    /(getDirectionalLightInfo\( directionalLight, directLight \);)([\s\S]*?)(RE_Direct\([^;]+;)/,
-    '$1\nif (dot(geometryNormal,directLight.direction)>0.) { $2 if (any(greaterThan(directLight.color, vec3(0.)))) $3 }',
-  )
+  const solidLightPass = lightPass
+    .replace('if (dot(toLamp,toLamp)', 'if (dot(toLamp,geometryNormal)>0. && dot(toLamp,toLamp)')
+    .replace(
+      /(getDirectionalLightInfo\( directionalLight, directLight \);)([\s\S]*?)(RE_Direct\([^;]+;)/,
+      '$1\nif (dot(geometryNormal,directLight.direction)>0.) { $2 if (any(greaterThan(directLight.color, vec3(0.)))) $3 }',
+    )
   if (!lightPass.includes('sunVisibility(') || solidLightPass === lightPass)
     throw Error('Three.js directional lighting has changed')
   const loader = new T.TextureLoader(),
@@ -333,7 +339,7 @@ export async function resources(renderer, report, first) {
     )
     const magnification = Math.min(14, 0.415 / Math.tan((camera.fov * Math.PI) / 360) ** 2)
     for (const { pair, transforms, group, reach } of propGroups) {
-      pair[0].count = pair[1].count = 0
+      pair[0].mesh.count = pair[1].mesh.count = 0
       for (const transform of transforms) {
         sample.setFromMatrixPosition(transform).applyMatrix4(group.matrixWorld)
         probe.center.copy(sample)
@@ -342,12 +348,9 @@ export async function resources(renderer, report, first) {
         const show = propFrustum.intersectsSphere(probe)
         if (!show && dist > 56) continue
         const obj = pair[show && dist < reach * magnification ? 0 : 1]
-        obj.setMatrixAt(obj.count++, transform)
+        obj.append(transform)
       }
-      for (const obj of pair) {
-        obj.visible = !!obj.count
-        if (obj.visible) obj.instanceMatrix.needsUpdate = true
-      }
+      for (const obj of pair) obj.flush()
     }
   }
   async function details(items) {
@@ -394,7 +397,7 @@ export async function resources(renderer, report, first) {
             inst.castShadow = inst.receiveShadow = true
             inst.computeBoundingSphere()
             group.add(inst)
-            return inst
+            return slots(inst, transforms)
           })
           propGroups.push({ group, transforms, pair, reach: key === 'fruit' ? 14 : 35 })
         }
