@@ -1,3 +1,4 @@
+import { captureMouse } from './play-session.js'
 import { motion } from './sensors.js'
 const bound = (x, y) => Math.min(y, Math.max(x, -y))
 export function controls(canvas, world, options, api) {
@@ -93,7 +94,7 @@ export function controls(canvas, world, options, api) {
     held.add(e.code)
     if (e.repeat) return
     if (world.photo && ['KeyC', 'Space'].includes(e.code)) return
-    if (actions[e.code]) api.act(actions[e.code])
+    if (actions[e.code]) api.act(actions[e.code], e.timeStamp)
   }
   document.addEventListener('keydown', key)
   document.addEventListener('keyup', (e) => held.delete(e.code))
@@ -105,9 +106,7 @@ export function controls(canvas, world, options, api) {
   }
   function lock() {
     if (!matchMedia('(pointer:fine)').matches || document.pointerLockElement || !api.playing()) return
-    try {
-      canvas.requestPointerLock?.()?.catch(() => {})
-    } catch {}
+    captureMouse(canvas, options.rawMouse, api.playing)
   }
   document.addEventListener('pointerlockchange', () => {
     const next = document.pointerLockElement === canvas

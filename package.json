@@ -4,9 +4,11 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "test:native": "node tools/stone-cuts.mjs && node tools/play-session.mjs",
+    "native": "node tools/native.mjs",
     "build": "node tools/build.mjs",
     "start": "node tools/serve.mjs",
-    "test": "node tools/check.mjs",
+    "test": "node tools/rhythm.mjs && node tools/check.mjs",
     "deploy": "npm run build && wrangler deploy",
     "startup": "node tools/startup.mjs",
     "benchmark": "node tools/view.mjs",

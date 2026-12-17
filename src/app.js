@@ -1,3 +1,4 @@
+import { screenAwake } from './play-session.js'
 import { clamp, sin, cos, mix } from './math.js'
 import { emptyBoard, throwShells, playTurn } from './board.js'
 import { commission, lead, jobs, pulse, perform } from './commission.js'
@@ -69,6 +70,8 @@ const options = {
   quality: navigator.connection?.saveData ? 'auto' : '7680',
   compact: false,
   sensitivity: 1,
+  rawMouse: true,
+  stayAwake: touch,
   volume: 0.78,
   music: defaultMusic,
   mute: false,
@@ -260,20 +263,7 @@ canvas.addEventListener('webglcontextlost', (e) => {
       '</div>',
   )
 })
-let awake
-async function wake() {
-  if (!touch || !navigator.wakeLock || awake || document.hidden) return
-  try {
-    awake = await navigator.wakeLock.request('screen')
-    awake.addEventListener(
-      'release',
-      () => {
-        awake = null
-      },
-      { once: true },
-    )
-  } catch {}
-}
+const wake = screenAwake(navigator.wakeLock)
 function resume(lock = true) {
   close()
   mode = 'playing'
@@ -284,7 +274,7 @@ function resume(lock = true) {
     game.draw(now, 0, true)
   }
   audio.open()
-  wake()
+  wake(options.stayAwake && !document.hidden)
   if (lock) controller.lock()
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
@@ -377,7 +367,7 @@ async function begin(entry = 'begin') {
 }
 function panel(name, html, kind = '', returnTo = '') {
   if (playing()) {
-    awake?.release().catch(() => {})
+    wake(false)
     controller.reset()
     vx = vz = 0
     persist()
@@ -1148,7 +1138,7 @@ function photoUI() {
     ? ''
     : 'Fly <kbd>WASD</kbd> &nbsp; Rise <kbd>Space</kbd> &nbsp; Lower <kbd>C</kbd><br> Zoom <kbd>Wheel</kbd> &nbsp; Hide controls <kbd>H</kbd>'
 }
-function act(which) {
+function act(which, stamp) {
   if (!which) return
   if (mode === 'loading' && !['retry', 'flip', 'sound'].includes(which)) return
   if (!started && (which === 'nextView' || which === 'prevView')) {
@@ -1361,7 +1351,7 @@ function act(which) {
         break
       }
       if (
-        audio.tap() &&
+        audio.tap(stamp) &&
         (voice === 'music' ||
           Math.hypot(player.x - world.people.voice.x, player.z - world.people.voice.z) < 10.1)
       ) {
@@ -1387,7 +1377,7 @@ document.addEventListener('click', (e) => {
     !node.disabled &&
     !(e.pointerType === 'touch' && ['jump', 'crouch'].includes(node.dataset.action))
   )
-    act(node.dataset.action)
+    act(node.dataset.action, e.timeStamp)
 })
 document.addEventListener('input', (e) => {
   const k = e.target.dataset.key

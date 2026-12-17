@@ -7,8 +7,19 @@ await rm('dist', { recursive: true, force: true })
 await mkdir('dist')
 await cp('public', 'dist', { recursive: true })
 const { poster, backdrop, pack, people, fallback } = await opening()
+const worker = await build({
+  entryPoints: ['src/unpack.js'],
+  bundle: true,
+  minify: true,
+  outdir: 'dist',
+  metafile: true,
+  entryNames: '[name]-[hash]',
+  target: 'es2020',
+})
+const unpacker = Object.keys(worker.metafile.outputs)[0].slice(4)
 const result = await build({
   define: {
+    __UNPACKER__: JSON.stringify(unpacker),
     __OPENING__: JSON.stringify(pack),
     __PEOPLE__: JSON.stringify(people),
     __RAW_PEOPLE__: JSON.stringify(fallback),
@@ -37,7 +48,7 @@ const result = await build({
   outdir: 'dist',
   metafile: true,
   entryNames: '[name]-[hash]',
-  loader: { '.bin': 'binary' },
+  loader: { '.bin': 'binary', '.wasm': 'binary' },
   legalComments: 'eof',
   target: ['safari17', 'chrome116', 'firefox118'],
 })
@@ -62,6 +73,7 @@ await writeFile(
     .replace('var(--backdrop, none)', 'url(data:image/webp;base64,' + backdrop + ')'),
 )
 const immutable = [
+  unpacker,
   poster,
   pack,
   people,

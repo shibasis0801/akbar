@@ -56,6 +56,8 @@ export function settings(o, playing) {
    o.quality,
  )}
  ${check('compact', playing ? 'Compact textures on restart' : 'Compact textures', o.compact)}
+ ${matchMedia('(any-pointer:fine)').matches ? check('rawMouse', 'Raw mouse input', o.rawMouse) : ''}
+ ${check('stayAwake', 'Keep screen awake during play', o.stayAwake)}
  ${slider('sensitivity', 'Look speed', 0.3, 2.5, o.sensitivity, 0.1)}
  ${slider('volume', 'Volume', 0, 1, o.volume, 0.05)}
  ${slider('music', 'Music', 0, 1, o.music, 0.05)}

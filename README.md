@@ -31,6 +31,8 @@ The painter’s route is optional. In the market, lift the dyer’s indigo, deci
 | Mute, frame times | V, G |
 | Pause or back | Escape. Q also pauses |
 
+Settings & controls offers raw mouse input on desktops. When unadjusted motion is unavailable the game tries normal capture, then drag controls. Keep screen awake is enabled by default on touch devices while playing and releases on pause. The singer judges taps by input timestamps even if the device has suspended its audio clock.
+
 Phones and tablets play in landscape. If native fullscreen or rotation lock is unavailable, a landscape frame rotates the picture, controls, map and menus together. Turn your device sideways. Tap the flip icon on the title or **Flip landscape** in settings to swap sides when the system keeps the screen upright.
 
 Drag on the left to walk, push beyond the ring to run and drag on the right to look. The eye gives a closer view while held. Spread two fingers on the view side to zoom and double tap to reset. Use the arrow buttons to jump or crouch. On the boat, steer on the left and tap the oar to pull harder. Motion look and tilt steering are available in Settings on devices that report orientation. The game remains playable with motion off.
@@ -51,10 +53,21 @@ npm start
 
 Open [localhost on port 4182](http://127.0.0.1:4182/). The server serves the last build. Rebuild after changing source. It binds only to the loopback address. The deployment uses the generated static files in `dist/`.
 
+### Optional C++23 acceleration
+
+The browser bundle embeds `src/stone.wasm` (1,841 bytes). A C++23 SIMD pass rejects runs of 192 triangles outside each camera frustum, preserving original index order and vertex attributes. The main view, shadow cameras and water reflections get independent draw lists. The adapter uses the indexed multi-draw contract in Three.js r180, with one identity transform and one lookup texture for the whole city. On other revisions, without SIMD, or without WebGL multi-draw, the full meshes are used. Rerun the pixel checks before enabling a new renderer revision.
+
+A short-lived worker reconstructs six character files and transfers their shared buffer while the engine loads. A failed worker reuses the downloaded archive on the main thread. Invalid data can still fall back to the original uncompressed pack. On desktop ASTC hardware with enough memory, one texture request overlaps the preceding upload cooldown.
+
+Ordinary builds require only Node and npm. To rebuild the module, supply LLVM with wasm32 and wasm-ld in `WASM_LLVM_BIN` or use Emscripten's `em-config` on PATH. Run `npm run native` to regenerate the file or `npm run native -- --check` to compare compiler output against the checked-in module. Clang 24 generated identical bytes in C++23 and C++26 modes.
+
 ## Checking a release
 
 ```sh
 npm run build
+npm run test:native
+CUTS=1 PARITY=1 MODES=7680,3840 STOPS=11,4,0 npm run throughput
+NO_CUTS=1 MODES=3840 STOPS=4 npm run throughput
 npm test
 LOW=1 npm test
 npm run activities
@@ -85,6 +98,23 @@ The full set includes up to 8192 × 8192 colour and normal maps for sandstone pa
 The handheld check emulates a browser without fullscreen, including two landscape directions, a small phone, simultaneous walking and looking, pinch zoom, synthetic motion input, the market decision, a board move and synchronized score playback. The throughput check disables the Chrome frame limiter and GPU vsync. It logs the actual resolution, mean FPS, frame intervals, the percentage of intervals over 33.3 ms, and draw calls and triangles across the full frame including shadows and reflections. Set `MODES` to comma-separated presets and `STOPS` to map indices to isolate one case.
 
 ### Measured performance
+
+#### Apple M1 Pro, 17 December 2026
+
+These uncapped Chrome runs compare the `4e673d6` source build and `start-6SIIU7HT.js` on ANGLE Metal, full GPU textures, a 1600 × 900 CSS viewport, and a four-second sweep per stop after one second of warm-up. Buffer sizes stayed fixed. Counts include the main camera, shadows and reflections.
+
+| Drawing buffer | Route | Baseline FPS | Release FPS | Triangles per frame before → after | Release p99 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 7680 × 4320 | Palace | 65.7 | 68.5 | 996,967 → 538,330 | 48.9 ms |
+| 7680 × 4320 | Anup Talao | 52.7 | 61.7 | 2,844,716 → 2,092,795 | 39.8 ms |
+| 7680 × 4320 | Market walk | 47.7 | 47.6 | 2,662,957 → 2,125,642 | 62.5 ms |
+| 3840 × 2160 | Palace | 189.5 | 203.8 | 799,329 → 396,584 | 13.1 ms |
+| 3840 × 2160 | Anup Talao | 144.2 | 152.0 | 2,626,222 → 1,897,829 | 15.1 ms |
+| 3840 × 2160 | Market walk | 123.4 | 128.9 | 2,197,075 → 1,668,052 | 16.8 ms |
+
+The palace and pool showed the clearest 8K gains. Market throughput at 8K stayed essentially flat. All three 4K averages exceeded 120 FPS, but their 99th-percentile intervals exceeded 8.33 ms. These are short rendering tests on a locked worker. Physical display timing still needs separate measurement.
+
+`PARITY=1` re-renders each frozen shot with the full and filtered architecture buffers, including shadows. The palace, pool, market and columned hall matched byte for byte at 1920 × 1080. A second full render checks that the scene was stationary. The comparison runs after timing because reading pixels synchronizes the graphics pipeline.
 
 #### Apple M1 Pro, 15 December 2026
 

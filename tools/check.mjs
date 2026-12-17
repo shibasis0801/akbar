@@ -26,7 +26,7 @@ try {
     }
   })
   page.on('console', (m) => {
-    if (m.type() === 'error') {
+    if (m.type() === 'error' || /GL_INVALID|GL_OUT_OF_MEMORY|WebGL: too many errors/.test(m.text())) {
       errors.push(m.text().slice(0, 700))
       console.log(errors.at(-1))
     }
@@ -50,6 +50,16 @@ try {
   await show('settings')
   assert.equal(await page.locator('[data-key=quality]').inputValue(), '7680')
   assert.equal(Number(await page.locator('[data-key=music]').inputValue()), 0.35)
+  const raw = page.locator('[data-key=rawMouse]')
+  assert.equal(await raw.isChecked(), true)
+  await raw.uncheck()
+  await page.locator('[data-key=stayAwake]').check()
+  await click('back')
+  await click('settings')
+  assert.equal(await raw.isChecked(), false)
+  assert.equal(await page.locator('[data-key=stayAwake]').isChecked(), true)
+  await raw.check()
+  await page.locator('[data-key=stayAwake]').uncheck()
   await page.selectOption('[data-key=quality]', '1920')
   await click('back')
   await click('credits')
@@ -57,6 +67,15 @@ try {
   await click('back')
   await click('begin')
   await page.locator('#hud').waitFor({ state: 'visible', timeout: 50000 })
+  if (process.env.CUTS) {
+    const features = await page.evaluate(() =>
+      ['sikri-stone-cuts', 'sikri-cast-worker'].map(
+        (key) => performance.getEntriesByName(key).length > 0,
+      ),
+    )
+    console.log('SIMD city and worker', features)
+    assert.deepEqual(features, [true, true])
+  }
   await wait(1600)
   await snap('arrival')
   await press('e')

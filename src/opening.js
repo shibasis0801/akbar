@@ -22,14 +22,55 @@ let archive
 export function models(report = () => {}) {
   return (archive ??= loadModels(report))
 }
+// Start downloading the worker alongside the pack. Preserve the Blob so a
+// blocked worker or a failed transfer can use the same archive locally.
+function unpacker() {
+  let worker, finish
+  const ready = new Promise((resolve) => {
+    finish = resolve
+  })
+  try {
+    worker = new Worker(__UNPACKER__)
+    worker.onmessage = ({ data }) => finish(data)
+    worker.onerror = (event) => {
+      event.preventDefault()
+      finish(null)
+    }
+    worker.onmessageerror = () => finish(null)
+  } catch {
+    return null
+  }
+  return {
+    async decode(pack) {
+      const timer = setTimeout(() => finish(null), 4000)
+      try {
+        worker.postMessage(pack)
+        return await ready
+      } catch {
+        return null
+      } finally {
+        clearTimeout(timer)
+      }
+    },
+    close: () => worker.terminate(),
+  }
+}
 async function loadModels(report) {
   if (typeof DecompressionStream !== 'undefined') {
+    const decoder = unpacker()
     try {
       const bytes = await download(__PEOPLE__, report)
+      const models = await decoder?.decode(bytes)
+      if (models) {
+        performance.mark('sikri-cast-worker')
+        return models
+      }
       const stream = bytes.stream().pipeThrough(new DecompressionStream('gzip'))
       return unpackModels(await new Response(stream).arrayBuffer())
     } catch (e) {
       console.warn('Retrying with uncompressed character data', e)
+    } finally {
+      decoder?.close()
     }
   }
   return unpackModels(await (await download(__RAW_PEOPLE__, report)).arrayBuffer())

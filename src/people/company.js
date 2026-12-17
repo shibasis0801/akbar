@@ -236,6 +236,15 @@ export function company(scene, m, world, time) {
         mesh.onAfterRender = () => {
           g.index = main
         }
+      } else {
+        // Actors just outside the main eye still cast shadows and reflect
+        // in water. Only draw the visible prefix for the main colour pass.
+        let full
+        mesh.onBeforeRender = (r, s, camera) => {
+          full = mesh.count
+          if (!camera.userData.mirror) mesh.count -= mesh.hiddenCount
+        }
+        mesh.onAfterRender = () => { mesh.count = full }
       }
       mesh.frustumCulled = false
       mesh.name = 'Costume ' + k + ' LOD ' + i
@@ -364,7 +373,7 @@ export function company(scene, m, world, time) {
     haul.z = cart.position.z - Math.cos(cart.rotation.y) * 2.59
     haul.a = cart.rotation.y
     haul.loop = world.tie && world.haul < 1 ? 'stroll' : 'stand'
-    for (const group of groups) for (const mesh of group) mesh.count = 0
+    for (const group of groups) for (const mesh of group) mesh.count = mesh.hiddenCount = 0
     shade.count = 0
     const focal = Math.tan((camera.fov * PI) / 360) * 1.56
     let present = 0
@@ -400,10 +409,6 @@ export function company(scene, m, world, time) {
         if (x > 2.74 + margin && x < 6.86 - margin) continue
       }
       body.position.set(p.x, p.y, p.z)
-      body.rotation.y =
-        p.a + (p.loop === 'walk' || p.loop === 'stroll' ? 0 : 0.085 * cos(t * 0.67 + p.seed))
-      const width = p.scale * (0.942 + 0.13 * fract(p.seed))
-      body.scale.set(width, p.scale, width)
       const d = body.position.distanceTo(camera.position)
       if (
         d > 78 ||
@@ -423,13 +428,18 @@ export function company(scene, m, world, time) {
         p.z < 48
       )
         continue
+      body.rotation.y =
+        p.a + (p.loop === 'walk' || p.loop === 'stroll' ? 0 : 0.085 * cos(t * 0.67 + p.seed))
+      const width = p.scale * (0.942 + 0.13 * fract(p.seed))
+      body.scale.set(width, p.scale, width)
       const visualDistance = (d * focal) / p.scale
       const mesh = groups[p.k][!show ? 2 : visualDistance < 7.3 ? 0 : visualDistance < 22 ? 1 : 2],
         track = mesh.geometry.attributes.track
       const clip = clips[p.loop],
         frame = clip.first + Math.floor((t * clip.rate + p.seed * 51) % clip.count)
+      const slot = show ? mesh.count++ : track.count - ++mesh.hiddenCount
       track.setXYZW(
-        mesh.count,
+        slot,
         frame,
         p.seed,
         p.k === 7
@@ -442,7 +452,7 @@ export function company(scene, m, world, time) {
         p.name === speaking || (p === voice && world.singing) ? 1 : p.name && speaking ? -1 : 0,
       )
       body.updateMatrix()
-      mesh.setMatrixAt(mesh.count++, body.matrix)
+      mesh.setMatrixAt(slot, body.matrix)
       if (p.cargo && d < 47) carriers.carry(p, frame, body.matrix)
       if (p === voice && world.taper?.visible) {
         jointAt(frame, bone.handR, world.taper.position).applyMatrix4(body.matrix)
@@ -458,6 +468,13 @@ export function company(scene, m, world, time) {
     shade.instanceMatrix.needsUpdate = true
     for (const group of groups)
       for (const mesh of group) {
+        if (mesh.hiddenCount) {
+          const poses = mesh.geometry.attributes.track
+          const tail = poses.count - mesh.hiddenCount
+          mesh.instanceMatrix.array.copyWithin(mesh.count * 16, tail * 16)
+          poses.array.copyWithin(mesh.count * 4, tail * 4)
+          mesh.count += mesh.hiddenCount
+        }
         mesh.visible = !!mesh.count
         if (mesh.visible) {
           mesh.instanceMatrix.needsUpdate = true

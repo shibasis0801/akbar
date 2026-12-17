@@ -1,3 +1,5 @@
+import stoneCode from './stone.wasm'
+import { stoneCuts } from './stone.js'
 import * as T from 'three'
 import { courtZ, square } from './board.js'
 import { jobs } from './commission.js'
@@ -27,11 +29,14 @@ export async function engine(canvas, world, options, report, first) {
   const camera = new T.PerspectiveCamera(65, innerWidth / innerHeight, 0.056, 500)
   const scene = new T.Scene(),
     clock = { value: 0 }
+  const native = renderer.extensions.has('WEBGL_multi_draw') ? stoneCuts(stoneCode) : null
   const mats = await resources(renderer, (n) => report(0.44 + n * 0.09), first)
   performance.mark('sikri-materials')
   const sky = heavens(scene, mats.tex, renderer, clock, world)
+  mats.partition = await native
   const layout = buildCity(scene, mats, world),
     dust = air(scene, clock, sky.night)
+  if (mats.partition) performance.mark('sikri-stone-cuts')
   report(0.62)
   await new Promise((r) => setTimeout(r, 0))
   const animate = company(scene, mats, world, clock)

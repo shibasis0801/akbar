@@ -53,12 +53,11 @@ export function buildCity(scene, m, world) {
     for (const [list, parent] of groups)
       for (const [key, b] of Object.entries(list)) {
         if (!b.size) continue
-        let mesh = b.put(
-          parent,
-          mat[key],
-          key !== 'pave' && key !== 'carpet' && key !== 'contact',
-          key !== 'contact',
-        )
+        const g = b.build()
+        const mesh = m.partition?.(g, mat[key]) ?? new T.Mesh(g, mat[key])
+        mesh.castShadow = key !== 'pave' && key !== 'carpet' && key !== 'contact'
+        mesh.receiveShadow = key !== 'contact'
+        parent.add(mesh)
         mesh.name = key
       }
     groups.clear()

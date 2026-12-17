@@ -98,16 +98,23 @@ export async function resources(renderer, report, first) {
       )
       s.vertexShader =
         'varying vec3 room;\n' +
-        s.vertexShader.replace(
-          '#include <project_vertex>',
-          `
+        // Stone batches use a single identity transform for every range.
+        // Their vertices are already in the local frame of the building.
+        s.vertexShader
+          .replace(
+            '#include <batching_vertex>',
+            '#ifdef USE_BATCHING\nmat4 batchingMatrix=mat4(1.);\n#endif',
+          )
+          .replace(
+            '#include <project_vertex>',
+            `
      vec4 finalPos=vec4(transformed,1.);
      #ifdef USE_INSTANCING
        finalPos=instanceMatrix*finalPos;
      #endif
      room=(modelMatrix*finalPos).xyz;
      #include <project_vertex>`,
-        )
+          )
       s.fragmentShader =
         sunlight +
         'uniform sampler2D floorOcclusion; uniform vec3 glareDir,glareColor; varying vec3 room;\n' +
@@ -539,15 +546,25 @@ export async function resources(renderer, report, first) {
           ...['carpet', 'babur', 'audience', 'building', 'debate'].map((k) => [k, k + '-study']),
         ]
     let complete = true
-    for (const [key, file] of queue) {
+    async function load([key, file]) {
+      const gpu = astc && !file.endsWith('depth') && !file.startsWith('stucco')
+      return gpu
+        ? blocks(file, key).catch((e) => {
+            if (mobile || navigator.deviceMemory <= 4) throw e
+            return get(file, key)
+          })
+        : get(file, key)
+    }
+    // Overlap a single request with the GPU cooldown. Keep constrained
+    // devices serial and settle failures before the next iteration.
+    let pending
+    for (const [i, entry] of queue.entries()) {
+      const [key] = entry
       try {
-        const gpu = astc && !file.endsWith('depth') && !file.startsWith('stucco')
-        const t = gpu
-          ? await blocks(file, key).catch((e) => {
-              if (mobile || navigator.deviceMemory <= 4) throw e
-              return get(file, key)
-            })
-          : await get(file, key)
+        const task = pending
+        pending = null
+        const t = task ? await task : await load(entry)
+        if (t instanceof Error) throw t
         if (Math.max(t.image.width, t.image.height) > limit) continue
         // Keep object identity for the rigged clothes, awnings and map uniforms.
         const target = tex[key]
@@ -557,6 +574,9 @@ export async function resources(renderer, report, first) {
         target.isCompressedTexture = !!t.isCompressedTexture
         target.needsUpdate = true
         renderer.initTexture(target)
+        if (astc && !mobile && !(navigator.deviceMemory <= 4) && queue[i + 1]) {
+          pending = load(queue[i + 1]).catch((e) => (e instanceof Error ? e : new Error(String(e))))
+        }
         await new Promise((resolve) => setTimeout(resolve, 55))
       } catch (e) {
         complete = false

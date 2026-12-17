@@ -296,10 +296,11 @@ export function score(world, options) {
       n.start()
     }
   }
-  function tap() {
-    if (!c) return false
-    const t = c.currentTime
-    thud(0.38, 0, 188)
+  function tap(stamp = performance.now()) {
+    // Judge the physical presses on the input timeline. An AudioContext can
+    // be suspended or stalled while the browser is still delivering input.
+    const t = stamp / 1000
+    if (c) thud(0.38, 0, 188)
     pulses = pulses.filter((k) => t - k < 2.57)
     if (!pulses.length || t - pulses.at(-1) > 0.22) pulses.push(t)
     world.pulses = pulses.length
@@ -308,9 +309,10 @@ export function score(world, options) {
         gap = (a[3] - a[0]) / 3
       if (gap > 0.28 && gap < 0.82 && a.slice(1).every((t, i) => Math.abs(t - a[i] - gap) < 0.142)) {
         world.pulses = 4
-        encore = t + 15
+        const audioTime = c?.currentTime ?? 0
+        encore = audioTime + 15
         beat = 0
-        next = t + 0.08
+        next = audioTime + 0.08
         pulses = []
         return true
       }
@@ -318,6 +320,7 @@ export function score(world, options) {
     return false
   }
   function tick(distance) {
+    if (!pulses.length || performance.now() / 1000 - pulses.at(-1) > 1) world.pulses = 0
     if (!c || c.state !== 'running') return
     const t = c.currentTime,
       p = world.player,
@@ -329,7 +332,6 @@ export function score(world, options) {
       dark = world.hour > 0.9
     if (inConversation !== Boolean(world.speaking)) balanceMusic()
     world.singing = t < sungUntil
-    if (!pulses.length || t - pulses.at(-1) > 1) world.pulses = 0
     const ensemble = !!stems.garden
     if (ensemble && t - conducted > 0.085) {
       conducted = t
