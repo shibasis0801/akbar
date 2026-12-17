@@ -153,7 +153,9 @@ export function portrait(s, m) {
         float d=length(fl),angle=atan(fl.y,fl.x);
         float sprig=1.-smoothstep(.108,.147,d-.071*cos(5.*angle));
         float rim=1.-smoothstep(.009,.028,abs(d-.35+.044*cos(6.*angle)));
-        float coverage=1.-smoothstep(.08,.41,length(fwidth(repeatUV)));
+        // Use the UV footprint measured before the material branch. The half
+        // repeat on alternate rows is a translation, never a larger footprint.
+        float coverage=1.-smoothstep(.08,.41,length(span*vec2(13.,10.)));
         vec3 threadHue=finery>1.5?vec3(.82,.36,.093):vec3(1.,.71,.26);
         cloth+=coverage*(.53*sprig+.31*rim)*threadHue*min(vec3(6.),1./max(vColor.rgb,vec3(.05)))*.32;
       }

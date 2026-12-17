@@ -117,7 +117,7 @@ These uncapped Chrome runs compare the `4e673d6` source build and `start-6SIIU7H
 
 The palace and pool showed the clearest 8K gains. Market throughput at 8K stayed essentially flat. All three 4K averages exceeded 120 FPS, but their 99th-percentile intervals exceeded 8.33 ms. These are short rendering tests on a locked worker. Physical display timing still needs separate measurement.
 
-`PARITY=1` re-renders each frozen shot with the full and filtered architecture buffers, including shadows. The palace, pool, market and columned hall matched byte for byte at 1920 × 1080. A second full render checks that the scene was stationary. The comparison runs after timing because reading pixels synchronizes the graphics pipeline.
+`PARITY=1` re-renders each frozen shot with the full and filtered architecture buffers, including shadows. The palace, pool, market and columned hall matched byte for byte at 1920 × 1080. Repeat renders of both the full and clipped scene check that each image stays stationary. The gold motifs on the coats use the UV gradient measured before the cloth shader branches, so the half-repeat offset between rows cannot make the embroidery shimmer on a stationary camera. The comparison runs after timing because reading pixels synchronizes the graphics pipeline.
 
 #### Apple M1 Pro, 15 December 2026
 

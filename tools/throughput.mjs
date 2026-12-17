@@ -195,17 +195,22 @@ try {
           const repeat = pixels()
           for (const [mesh, cut] of batches) mesh.onBeforeRender = cut
           const clipped = pixels()
+          // A single comparison can miss an unstable derivative on the
+          // embroidered coats. Both render paths must repeat exactly.
+          const clippedAgain = pixels()
           let delta = 0,
             drift = 0,
+            clippedDrift = 0,
             max = 0
           for (let i = 0; i < full.length; i++) {
             if (full[i] !== repeat[i]) drift++
+            if (clipped[i] !== clippedAgain[i]) clippedDrift++
             if (full[i] !== clipped[i]) {
               delta++
               max = Math.max(max, Math.abs(full[i] - clipped[i]))
             }
           }
-          results.push({ x, z, delta, drift, max, bytes: full.length })
+          results.push({ x, z, delta, drift, clippedDrift, max, bytes: full.length })
         }
       } finally {
         w.preview = null
@@ -215,8 +220,8 @@ try {
     })
     console.log('Pixel check', report)
     assert.ok(
-      report.every(({ delta, drift }) => delta === 0 && drift === 0),
-      'Clipping changed the image',
+      report.every(({ delta, drift, clippedDrift }) => delta === 0 && drift === 0 && clippedDrift === 0),
+      'Full or clipped architecture changed a frozen frame',
     )
   }
   assert.deepEqual(errors, [])
