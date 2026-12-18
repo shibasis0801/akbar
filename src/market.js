@@ -79,14 +79,34 @@ export function market({
       return [(u - 0.5) * w, fall + dy * t, (t - 0.5) * d, undefined, u * (print ? 4 : 2), t * 2]
     })
     g.setAttribute('tension', tension)
-    const material = (
-      print ? mat[adjust ? 'palmette' : z > 38 ? 'madder' : 'indigo'] : mat.linen
-    ).clone()
+    const cloth = print ? mat[adjust ? 'palmette' : z > 38 ? 'madder' : 'indigo'] : mat.linen
+    const material = cloth.clone()
     material.vertexColors = false
     material.color.set(c)
     material.side = T.DoubleSide
     material.shadowSide = T.DoubleSide
-    material.onBeforeCompile = flutter
+    // Three does not clone onBeforeCompile. Keep the original yarn scale,
+    // hardware shadow sampler and ground bounce when adding the wind.
+    material.customProgramCacheKey = () => cloth.customProgramCacheKey() + '-awning'
+    material.onBeforeCompile = (shader, renderer) => {
+      cloth.onBeforeCompile.call(material, shader, renderer)
+      flutter(shader)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+        // Backlit cotton transmits a portion of the sun through its dye.
+        // Fade the fine flat-felled seam with its projected footprint.
+        float panel=vMapUv.x*2.;
+        float seamWidth=max(.002,fwidth(panel));
+        float seam=(1.-smoothstep(.004,.018+seamWidth,abs(fract(panel+.5)-.5)))*.022/(.022+seamWidth);
+        #if NUM_DIR_LIGHTS > 0
+          float back=max(0.,-dot(normal,directionalLights[0].direction));
+          outgoingLight+=diffuseColor.rgb*directionalLights[0].color*(.055*back);
+        #endif
+        outgoingLight*=1.-.25*seam;
+        #include <opaque_fragment>`,
+      )
+    }
     g.computeBoundingSphere()
     g.boundingSphere.radius += 0.104
     const obj = new T.Mesh(g, material)

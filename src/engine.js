@@ -125,8 +125,7 @@ export async function engine(canvas, world, options, report, first) {
     for (const f of layout.clocks) f(t, dt, camera)
     animate(camera, t)
     dust(t, canvas.height)
-    renderer.render(scene, camera)
-    display.resolve()
+    display.draw(scene, camera)
   }
   function adjust(hz) {
     if (options.quality === 'speed') {

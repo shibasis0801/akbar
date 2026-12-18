@@ -112,6 +112,7 @@ export function portrait(s, m) {
     vec2 sx=dFdx(st), sy=dFdy(st), span=abs(sx)+abs(sy);
     vec3 surface=vec3(1.), thread=vec3(.5), tint=vec3(0.);
     vec2 faceUV=(vec2(fract(st.x*2.),st.y)-vec2(.70,.31))/vec2(.28,.36);
+    vec2 faceScale=vec2(2.,1.)/vec2(.28,.36);
     float facial=0., pores=0., seen=1.-smoothstep(.0006,.0038,length(span));
     if(part==0.){
       vec3 fibre=textureGrad(map,st*5.,sx*5.,sy*5.).rgb;
@@ -142,17 +143,23 @@ export function portrait(s, m) {
         // visible between motifs. The needlework is lit by the underlying weave.
         vec2 pattern=vec2(2.76,2.21);
         vec3 figured=textureGrad(brocade,st*pattern+vec2(fract(dye),0.),sx*pattern,sy*pattern).rgb;
-        float embroidery=smoothstep(.036,.22,figured.r-.43*figured.b);
-        float stitch=1.-smoothstep(.002,.014,length(span));
-        float goldwork=embroidery*stitch*(finery>1.5?.86:.52);
+        float goldFiber=figured.r-.43*figured.b;
+        float blur=min(.135,5.8*length(span));
+        float embroidery=smoothstep(.046-blur,.278+blur,goldFiber);
+        // The brocade pigment survives at distance in its mip chain. Fade
+        // individual metallic threads instead of switching the whole dye.
+        float stitch=1.-smoothstep(.0028,.016,length(span));
+        float goldwork=embroidery*stitch*(finery>1.5?.748:.427);
+        cloth*=mix(vec3(1.),vec3(.93,.797,.61)+.46*figured,.31*(1.-stitch));
         cloth*=1.-goldwork*.68;
         cloth+=goldwork*vec3(.93,.54,.166)*min(vec3(9.),1./max(vColor.rgb,vec3(.033)));
         vec2 repeatUV=st*vec2(13.,10.);
         repeatUV.x+=.5*mod(floor(repeatUV.y),2.);
         vec2 fl=fract(repeatUV)-.5;
         float d=length(fl),angle=atan(fl.y,fl.x);
-        float sprig=1.-smoothstep(.108,.147,d-.071*cos(5.*angle));
-        float rim=1.-smoothstep(.009,.028,abs(d-.35+.044*cos(6.*angle)));
+        float width=min(.134,length(span*vec2(13.,10.))*.48);
+        float sprig=1.-smoothstep(.108-width,.147+width,d-.071*cos(5.*angle));
+        float rim=(1.-smoothstep(.009,.028+width,abs(d-.35+.044*cos(6.*angle))))*.037/(.037+width);
         // Use the UV footprint measured before the material branch. The half
         // repeat on alternate rows is a translation, never a larger footprint.
         float coverage=1.-smoothstep(.08,.41,length(span*vec2(13.,10.)));
@@ -165,7 +172,7 @@ export function portrait(s, m) {
       fleshy=1.;
       tint=textureGrad(portraits,st,sx,sy).rgb;
       facial=smoothstep(0.,.08,min(min(faceUV.x,faceUV.y),min(1.-faceUV.x,1.-faceUV.y)));
-      if(st.x>=1.)tint=mix(tint,texture2D(facePaint,faceUV).rgb*vec3(.94,1.085,1.16),facial*.60);
+      if(st.x>=1.)tint=mix(tint,textureGrad(facePaint,faceUV,sx*faceScale,sy*faceScale).rgb*vec3(.94,1.085,1.16),facial*.60);
       vec2 p=st*vec2(8192.,4096.);
       pores=fract(52.982*fract(dot(floor(p),vec2(.06711,.00584))));
       float close=1.-smoothstep(.72,2.2,length(span*vec2(8192.,4096.)));
@@ -234,9 +241,9 @@ export function portrait(s, m) {
      vec2 diff=vec2(dFdx(tint.g),dFdy(tint.g));
      normal=normalize(normal-.00059*sign(det)*(diff.x*a+diff.y*b)/max(abs(det),1.e-11));
      if(facial>0.){
-       vec2 slopes=texture2D(faceNormals,faceUV).rg*2.-1.;
+       vec2 slopes=textureGrad(faceNormals,faceUV,sx*faceScale,sy*faceScale).rg*2.-1.;
        mat3 skinFrame=surfaceFrame(-vViewPosition,normal,faceUV);
-       normal=normalize(skinFrame*vec3(slopes*.69*facial,1.));
+       normal=normalize(skinFrame*vec3(slopes*.82*facial,1.));
      }
     }else if(tress){
      mat3 lay=surfaceFrame(-vViewPosition,normal,vec2(fract(st.x),st.y));
@@ -258,7 +265,12 @@ export function portrait(s, m) {
     float rim=pow(1.-ndvC,2.2);
     // Warm human skin translucency & shadow lift; crisp wet-cornea catchlight on eyes;
     // soft grazing microfiber fuzz (Charlie sheen) on handloom silk-cotton folds.
-    if(exposed)outgoingLight+=diffuseColor.rgb*(vec3(.095,.034,.014)*rim+vec3(.032,.011,.004));
+    if(exposed){
+      // Open sky above the arcade, red sandstone bounce below the canopy.
+      float fill=.5+.5*worldN.y;
+      outgoingLight+=diffuseColor.rgb*(vec3(.109,.042,.021)*rim+mix(vec3(.081,.042,.021),vec3(.136,.145,.168),fill));
+      outgoingLight+=vec3(.014,.011,.009)*pow(max(dot(reflect(-normalize(vViewPosition),normal),normalize(vec3(.46,.79,.39))),0.),16.)*facial;
+    }
     else if(ocular){
       vec3 eyeR=reflect(-normalize(vViewPosition),normal);
       float catchlight=pow(max(0.,dot(eyeR,normalize(vec3(.35,.68,.62)))),96.)*.95;

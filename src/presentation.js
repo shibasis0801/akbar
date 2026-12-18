@@ -6,6 +6,7 @@ import * as T from 'three'
 export function presentation(renderer) {
   const post = new T.Scene()
   const lens = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  let frame = null
   const source = { value: null }
   const pitch = { value: 1 }
   const display = new T.ShaderMaterial({
@@ -25,10 +26,10 @@ export function presentation(renderer) {
         return rgb*rgb;
       }
       void main(){
-        vec2 u=vec2(.28,.28)*min(pitch,6.)/vec2(textureSize(source,0));
+        vec2 u=vec2(.25)*min(pitch,6.)/vec2(textureSize(source,0));
         vec2 v=vec2(-u.x,u.y);
         vec3 mean=.25*(radiance(u)+radiance(-u)+radiance(v)+radiance(-v));
-        float coverage=.83*smoothstep(1.2,3.6,pitch);
+        float coverage=.89*smoothstep(1.2,3.6,pitch);
         gl_FragColor=vec4(sqrt(mix(radiance(vec2(0.)),mean,coverage)),1.);
       }`,
   })
@@ -37,27 +38,45 @@ export function presentation(renderer) {
   post.add(quad)
   function resize(active, w, h) {
     pitch.value = active ? w / Math.max(1, innerWidth * devicePixelRatio) : 1
-    const image = source.value?.image
-    if (image && (pitch.value <= 1.2 || image.width !== w || image.height !== h)) {
-      source.value.dispose()
-      source.value = null
+    if (frame && (pitch.value <= 1.2 || frame.width !== w || frame.height !== h)) {
+      frame.dispose()
+      frame = source.value = null
     }
-    if (pitch.value > 1.2 && !source.value) {
-      const frame = new T.FramebufferTexture(w, h)
-      frame.minFilter = frame.magFilter = T.LinearFilter
-      source.value = frame
+    if (pitch.value > 1.2 && !frame) {
+      // This is a display surface. Three r180 uses its XR output flag to
+      // retain the canvas ACES curve and sRGB conversion on an FBO. RGBA8
+      // avoids a second sRGB encode. No XR session or extra view is used.
+      frame = new T.WebGLRenderTarget(w, h, {
+        internalFormat: 'RGBA8',
+        colorSpace: renderer.outputColorSpace,
+        depthBuffer: true,
+        stencilBuffer: false,
+      })
+      frame.isXRRenderTarget = true
+      source.value = frame.texture
     }
   }
-  function resolve() {
-    if (!source.value) return
-    renderer.copyFramebufferToTexture(source.value)
+  function draw(scene, camera) {
+    if (!frame) return renderer.render(scene, camera)
+    // Render straight into the sampled surface. A framebuffer copy at
+    // 7680 x 4320 moved another 126.6 MiB through memory every frame.
+    renderer.setRenderTarget(frame)
+    try {
+      renderer.render(scene, camera)
+      const gl = renderer.getContext()
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT])
+    } finally {
+      renderer.setRenderTarget(null)
+    }
     const reset = renderer.info.autoReset
-    renderer.info.autoReset = false
+    const clear = renderer.autoClear
+    renderer.autoClear = renderer.info.autoReset = false
     try {
       renderer.render(post, lens)
     } finally {
+      renderer.autoClear = clear
       renderer.info.autoReset = reset
     }
   }
-  return { resize, resolve, warm: () => renderer.compileAsync(post, lens) }
+  return { resize, draw, warm: () => renderer.compileAsync(post, lens) }
 }

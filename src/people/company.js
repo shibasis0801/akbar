@@ -282,8 +282,10 @@ export function company(scene, m, world, time) {
       transparent: true,
       depthWrite: false,
     }),
-    actors.length,
+    actors.length * 3,
   )
+  const heel = v(), toe = v(), contactPatch = new T.Object3D()
+  const soles = [[bone.footL, bone.toesL], [bone.footR, bone.toesR]]
   shade.frustumCulled = false
   scene.add(shade)
   world.people = all
@@ -480,6 +482,22 @@ export function company(scene, m, world, time) {
       if (p.z < 51 && !p.y) {
         body.matrix.elements[13] = Math.max(Math.abs(p.x), Math.abs(p.z)) < 4.5 ? 0.039 : 0.021
         shade.setMatrixAt(shade.count++, body.matrix)
+        // Place smaller occlusion patches under the animated soles. The
+        // ankle-to-toe axis follows each foot independently through a turn.
+        if (show && d < 17 && p.loop !== 'sit') {
+          for (const [foot, toes] of soles) {
+            jointAt(frame, foot, heel).applyMatrix4(body.matrix)
+            jointAt(frame, toes, toe).applyMatrix4(body.matrix)
+            const weight = 1 - clamp((Math.min(heel.y - .088, toe.y - .035) - .012) / .115, 0, 1)
+            if (weight < .05) continue
+            contactPatch.position.lerpVectors(heel, toe, .46)
+            contactPatch.position.y = body.matrix.elements[13] + .001
+            contactPatch.rotation.y = Math.atan2(toe.x - heel.x, toe.z - heel.z)
+            contactPatch.scale.set(.207 * width * weight, 1, .48 * width * weight)
+            contactPatch.updateMatrix()
+            shade.setMatrixAt(shade.count++, contactPatch.matrix)
+          }
+        }
       }
     }
     carriers.commit()
