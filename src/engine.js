@@ -3,6 +3,7 @@ import { stoneCuts } from './stone.js'
 import * as T from 'three'
 import { courtZ, square } from './board.js'
 import { jobs } from './commission.js'
+import { presentation } from './presentation.js'
 import { lens } from './camera.js'
 import { buildCity } from './city.js'
 import { heavens, air } from './light.js'
@@ -21,10 +22,12 @@ export async function engine(canvas, world, options, report, first) {
   renderer.shadowMap.type = T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.toneMapping = T.ACESFilmicToneMapping
+  const display = presentation(renderer)
   const gl = renderer.getContext()
   const limit = Math.min(
     gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
     renderer.capabilities.maxTextureSize,
+    ...gl.getParameter(gl.MAX_VIEWPORT_DIMS),
   )
   const camera = new T.PerspectiveCamera(65, innerWidth / innerHeight, 0.056, 500)
   const scene = new T.Scene(),
@@ -32,6 +35,7 @@ export async function engine(canvas, world, options, report, first) {
   const native = renderer.extensions.has('WEBGL_multi_draw') ? stoneCuts(stoneCode) : null
   const mats = await resources(renderer, (n) => report(0.44 + n * 0.09), first)
   performance.mark('sikri-materials')
+  world.maximum = options.quality === '7680'
   const sky = heavens(scene, mats.tex, renderer, clock, world)
   mats.partition = await native
   const layout = buildCity(scene, mats, world),
@@ -45,7 +49,8 @@ export async function engine(canvas, world, options, report, first) {
     fast = 3968,
     stable = 0
   function size(mode = options.quality, customWidth = 0, customHeight = 0) {
-    const aspect = customWidth ? customWidth / customHeight : innerWidth / innerHeight
+    world.maximum = mode === '7680'
+    const aspect = customWidth ? customWidth / customHeight : Math.max(1, innerWidth) / Math.max(1, innerHeight)
     const long =
       mode === 'auto'
         ? Math.min(Math.max(innerWidth, innerHeight) * Math.min(devicePixelRatio, 2), 3840) * automatic
@@ -61,16 +66,22 @@ export async function engine(canvas, world, options, report, first) {
       customWidth ? Math.max(customWidth, customHeight) : long,
       Math.sqrt(7680 * 4320 * Math.max(aspect, 1 / aspect)),
     )
-    const w = Math.floor(Math.min(1, aspect) * edge),
-      h = Math.floor(Math.min(1, 1 / aspect) * edge)
+    const w = Math.max(1, Math.floor(Math.min(1, aspect) * edge)),
+      h = Math.max(1, Math.floor(Math.min(1, 1 / aspect) * edge))
     camera.aspect = aspect
     camera.fov = aspect < 1 ? 75 : 65
     camera.updateProjectionMatrix()
     if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false)
     if (gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h) {
-      if (!customWidth && mode !== '1920') return size(mode === '7680' ? '3840' : '1920')
+      if (!customWidth && mode !== '1920') {
+        const dimensions = size(mode === '7680' ? '3840' : '1920')
+        // A buffer size limit does not require simpler meshes or shadows.
+        world.maximum = mode === '7680'
+        return dimensions
+      }
       else throw new Error('This device could not allocate the requested resolution.')
     }
+    display.resize(world.maximum && !customWidth, w, h)
     return [canvas.width, canvas.height]
   }
   function view() {
@@ -115,6 +126,7 @@ export async function engine(canvas, world, options, report, first) {
     animate(camera, t)
     dust(t, canvas.height)
     renderer.render(scene, camera)
+    display.resolve()
   }
   function adjust(hz) {
     if (options.quality === 'speed') {
@@ -178,7 +190,7 @@ export async function engine(canvas, world, options, report, first) {
   sky.light(world.hour, true)
   animate(camera, 0)
   report(0.88)
-  await renderer.compileAsync(scene, camera)
+  await Promise.all([renderer.compileAsync(scene, camera), display.warm()])
   performance.mark('sikri-shaders')
   report(0.98)
   // Do not hold the title or the boat for market props. The base pass is shared

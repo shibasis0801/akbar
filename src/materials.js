@@ -62,7 +62,7 @@ export async function resources(renderer, report, first) {
   async function get(url, k, image) {
     const t = image ? new T.Texture(image) : await loader.loadAsync(surfaceURL(url))
     if (image) t.needsUpdate = true
-    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
+    t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy())
     if (!k.endsWith('N') && !k.endsWith('D') && k !== 'weave' && k !== 'grain')
       t.colorSpace = T.SRGBColorSpace
     t.wrapS = t.wrapT = T.RepeatWrapping
@@ -518,7 +518,9 @@ export async function resources(renderer, report, first) {
       limit >= 8192 &&
       typeof DecompressionStream !== 'undefined' &&
       renderer.extensions.has('WEBGL_compressed_texture_astc')
-    const compact = lightweight || (!astc && (mobile || navigator.deviceMemory <= 4))
+    // Only the player's Compact textures choice changes the asset set.
+    // Devices without ASTC use the original image files, one at a time.
+    const compact = lightweight
     const queue = compact
       ? [
           ['linen', 'muslin-lite'],

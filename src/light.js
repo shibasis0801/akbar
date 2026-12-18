@@ -74,7 +74,8 @@ export function heavens(scene, tex, renderer, clock, world) {
     fog = (scene.fog = new T.FogExp2(0xffdfbf, 0.009))
   sun.castShadow = true
   Object.assign(sun.shadow.camera, { left: -63, right: 63, bottom: -58, top: 58, near: 12, far: 208 })
-  const res = Math.min(4096, renderer.capabilities.maxTextureSize)
+  const shadowSide = () => Math.min(world.maximum ? 6144 : 4096, renderer.capabilities.maxTextureSize)
+  const res = shadowSide()
   sun.shadow.mapSize.set(res, res)
   // Keep the packed colour attachment for ordinary three.js materials. The
   // city's PBR shaders also sample the same pass with hardware depth compares.
@@ -231,7 +232,14 @@ export function heavens(scene, tex, renderer, clock, world) {
     water.onBeforeRender = function (r, s, c) {
       if (c.userData.mirror) return
       const dt = clock.value - last
-      if (!water.forceUpdate && dt > 0) {
+      const target = water.getRenderTarget()
+      const scale = world.maximum ? 2 : 1
+      const width = (court ? 512 : 1280) * scale
+      if (target.width !== width) {
+        target.setSize(width, (court ? 512 : 768) * scale)
+        water.forceUpdate = true
+      }
+      if (!world.maximum && !water.forceUpdate && dt > 0) {
         // The pool only occupies a thin strip beyond the market gate at street level.
         // Keep its ripple shader live and reuse the projected reflection between updates.
         if (z === 0 && c.position.z > 31 && c.position.y < 2.9 && dt < 0.115) return
@@ -310,7 +318,13 @@ export function heavens(scene, tex, renderer, clock, world) {
     fog.density = mix(a[7], b[7], f)
     tone.copy(sun.color).multiplyScalar((1 - dark) * 2)
     renderer.toneMappingExposure = 1.12 + 0.19 * dark
-    if (force || clock.value - prev > 0.11) {
+    const side = shadowSide()
+    if (sun.shadow.map.width !== side) {
+      sun.shadow.mapSize.setScalar(side)
+      sun.shadow.map.setSize(side, side)
+      force = true
+    }
+    if (world.maximum || force || clock.value - prev > 0.11) {
       renderer.shadowMap.needsUpdate = true
       prev = clock.value
     }

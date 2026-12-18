@@ -46,6 +46,23 @@ try {
   await page.goto(url, { waitUntil: 'load', timeout: 45000 })
   await page.evaluate(() => document.fonts.ready)
   await show('intro')
+  if (!live) {
+    await page.waitForFunction(() => window.sikri?.engine != null, null, { timeout: 60000 })
+    const title = await page.evaluate(() => {
+      const { engine, world } = sikri
+      const gl = engine.renderer.getContext()
+      const read = () => [gl.drawingBufferWidth, gl.drawingBufferHeight]
+      const start = read()
+      for (let i = 0; i < 16; ++i) engine.adjust(8)
+      return [
+        start,
+        read(),
+        world.maximum,
+        world.maximum && engine.scene.children.find((o) => o.isDirectionalLight)?.shadow.map.width,
+      ]
+    })
+    assert.deepEqual(title, [[7285, 4553], [7285, 4553], true, 6144])
+  }
   await click('settings')
   await show('settings')
   assert.equal(await page.locator('[data-key=quality]').inputValue(), '7680')
@@ -190,6 +207,10 @@ try {
       await click('resume')
       await wait(3250)
       console.log(mode, await page.locator('#stats').innerText())
+      if (!live) {
+        assert.equal(await page.evaluate(() => sikri.world.maximum), mode === '7680')
+        if (mode === '7680') assert.match(await page.locator('#stats').innerText(), /7285 × 4553/)
+      }
       await press('q')
       await click('settings')
     }
@@ -254,13 +275,12 @@ try {
   await phone.locator('#hud').waitFor({ state: 'visible', timeout: 50000 })
   await phone.waitForTimeout(600)
   await phoneShot('phoneGame')
-  console.log(
-    'phone drawing buffer',
-    await phone.evaluate(() => {
-      const gl = document.querySelector('#game').getContext('webgl2')
-      return [gl.drawingBufferWidth, gl.drawingBufferHeight]
-    }),
-  )
+  const buffer = await phone.evaluate(() => {
+    const gl = document.querySelector('#game').getContext('webgl2')
+    return [gl.drawingBufferWidth, gl.drawingBufferHeight]
+  })
+  console.log('phone drawing buffer', buffer)
+  if (!process.env.LIGHT) assert.deepEqual(buffer, [7680, 3548])
   await phone.locator('#hud [data-action=map]').tap()
   await phone.waitForTimeout(500)
   await phoneShot('phoneMap')

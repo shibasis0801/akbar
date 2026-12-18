@@ -47,7 +47,7 @@ export function settings(o, playing) {
    'quality',
    'Graphics',
    [
-     ['7680', '8K · 7,680 px'],
+     ['7680', 'Maximum · 8K fixed'],
      ['speed', '120 FPS · Adaptive'],
      ['3840', '4K · 3,840 px'],
      ['1920', 'HD · 1,920 px'],
@@ -66,7 +66,7 @@ export function settings(o, playing) {
  ${check('motion', 'Walking movement', o.motion)}
  ${check('stats', 'Performance display', o.stats)}
  ${offered ? check('motionLook', 'Turn phone to look', o.motionLook) + check('tiltSteer', 'Tilt to steer the boat', o.tiltSteer) : ''}
- <p>8K renders at up to 7,680 pixels on the long edge. Adaptive aims for 120 FPS by adjusting resolution with the workload. Frame rates depend on your hardware and display. Auto favours battery life.</p>
+ <p>Maximum draws at up to 7,680 pixels on the long edge with detailed figures, shadows and reflections. It stays fixed as the frame rate changes. Adaptive aims for 120 FPS by adjusting resolution with the workload. Frame rates depend on your hardware and display. Auto favours battery life.</p>
  </div><div><h3>Walking through Sikri</h3>
  <p><b>W A S D</b> to move, <b>Shift</b> to run, <b>Space</b> to jump and <b>C</b> to crouch. Click the scene to capture the mouse. You can also drag to look or use the arrow keys.</p>
  <p>Row with <b>W</b>, steer with <b>A/D</b>, pull harder with <b>R</b> or step ashore with <b>E</b>. On the terrace, press <b>R</b> to call the pigeons. <b>N</b> toggles the painter’s route.</p>

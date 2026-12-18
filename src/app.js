@@ -67,7 +67,7 @@ const store = (key, x) => {
 }
 const saved = load('journey', null)
 const options = {
-  quality: navigator.connection?.saveData ? 'auto' : '7680',
+  quality: '7680',
   compact: false,
   sensitivity: 1,
   rawMouse: true,
@@ -230,7 +230,7 @@ function beginEngine() {
     const instance = await engine(canvas, world, options, report, first)
     if (mode === 'title') {
       game = instance
-      game.size(options.quality === '7680' ? '3840' : options.quality)
+      game.size()
       game.draw(movieTime, 0, true)
       title.classList.add('live')
       performance.mark('sikri-title')
@@ -342,8 +342,6 @@ async function begin(entry = 'begin') {
         world.zoom = 63 / preview.fov
       }
     }
-    if (options.quality === '7680' && game.max < 7680)
-      options.quality = game.max >= 3840 ? '3840' : '1920'
     started = true
     resume(false)
     progress.hidden = true
@@ -1401,7 +1399,7 @@ document.addEventListener('input', (e) => {
       }
     })
   if (k === 'quality' && game) {
-    game.size(!started && options.quality === '7680' ? '3840' : options.quality)
+    game.size()
     game.draw(now, 0, true)
   }
   store('settings', options)
@@ -1410,7 +1408,7 @@ document.addEventListener('input', (e) => {
 })
 window.addEventListener('resize', () => {
   if (game) {
-    game.size(!started && options.quality === '7680' ? '3840' : options.quality)
+    game.size()
     game.draw(now, 0, true)
   }
 })
@@ -1576,7 +1574,7 @@ function frame(ms) {
         '   ' +
         (world.textures || 'Base textures')
       : ''
-    if (times.length >= 8) game.adjust(fps)
+    if (times.length >= 8 && (options.quality === 'auto' || options.quality === 'speed')) game.adjust(fps)
     frames = []
   }
 }

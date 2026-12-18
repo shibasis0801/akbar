@@ -230,19 +230,19 @@ export function company(scene, m, world, time) {
       mesh.castShadow = mesh.receiveShadow = true
       mesh.customDepthMaterial = depth
       if (i < 2) {
-        // A person's shadow covers about 55 texels. Use the same pose and
-        // silhouette with a lighter index buffer in the sun and water passes.
+        // Maximum keeps the visible outfit, fingers and headgear in the
+        // shadow and water passes. Lighter presets use silhouette proxies.
         const main = g.index,
           silhouette = levels[2].index
         const reflection = levels[i + 1].index
         mesh.onBeforeShadow = () => {
-          g.index = silhouette
+          if (!world.maximum) g.index = silhouette
         }
         mesh.onAfterShadow = () => {
           g.index = main
         }
         mesh.onBeforeRender = (renderer, scene, camera) => {
-          if (camera.userData.mirror) g.index = reflection
+          if (!world.maximum && camera.userData.mirror) g.index = reflection
         }
         mesh.onAfterRender = () => {
           g.index = main
@@ -445,7 +445,8 @@ export function company(scene, m, world, time) {
         p.a + (p.loop === 'walk' || p.loop === 'stroll' ? 0 : 0.085 * cos(t * 0.67 + p.seed))
       const width = p.scale * (0.942 + 0.13 * fract(p.seed))
       body.scale.set(width, p.scale, width)
-      const visualDistance = (d * focal) / p.scale
+      // Keep expressive faces further down the lane at full resolution.
+      const visualDistance = (d * focal) / (p.scale * (world.maximum ? 1.75 : 1))
       const mesh = groups[p.k][!show ? 2 : visualDistance < 7.3 ? 0 : visualDistance < 22 ? 1 : 2],
         track = mesh.geometry.attributes.track
       const clip = clips[p.loop],
